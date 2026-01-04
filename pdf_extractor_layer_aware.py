@@ -37,7 +37,7 @@ def extract_pdf_data(pdf_path: str) -> dict:
     header_positions = find_header_positions(clean_words)
     
     # 5. Parse BOM with layer awareness
-    summary = extract_bom_layer_aware(clean_tables, raw_text, header_positions, layer_analysis)
+    summary = extract_bom_layer_aware(tables, raw_text, header_positions, layer_analysis)
     
     # 6. Analyze font patterns on clean data
     font_rules = analyze_font_patterns_clean(clean_words, summary)
@@ -241,8 +241,8 @@ def filter_original_layer(words: list, tables: list, layer_analysis: dict) -> tu
         else:
             print(f"Filtered out table {i} (potential overlay)")
     
-    print(f"Filtered: {len(words)} → {len(clean_words)} words")
-    print(f"Filtered: {len(tables)} → {len(clean_tables)} tables")
+    print(f"Filtered: {len(words)} -> {len(clean_words)} words")
+    print(f"Filtered: {len(tables)} -> {len(clean_tables)} tables")
     
     return clean_words, clean_tables
 
@@ -293,13 +293,41 @@ def find_header_positions(words: list) -> dict:
 
 def extract_bom_layer_aware(tables: list, raw_text: str, header_positions: dict, layer_analysis: dict) -> list:
     """Extract BOM with layer awareness"""
-    
+
     summary = []
     seen = set()
-    
+
     print("=== LAYER-AWARE BOM EXTRACTION ===")
-    
-    # Use standard BOM extraction on clean tables
+
+    # BOM row pattern: index size chamfer type count mat_number
+    bom_pattern = re.compile(r'(\d+)\s+(\S+)\s+(\S+)\s+(CT\w*|WC-?MAT\d*)\s+(\d+)\s+(\d{5,})')
+
+    # Method 1: Parse embedded text cells in tables (BOM data often stored as text in a cell)
+    for table in tables:
+        for row in table:
+            if row:
+                for cell in row:
+                    if cell and isinstance(cell, str) and ('Size' in cell or 'Chamfer' in cell or 'CT' in cell or 'MAT' in cell):
+                        cell_clean = cell.replace('\xad', '-')
+                        for line in cell_clean.split('\n'):
+                            m = bom_pattern.match(line.strip())
+                            if m:
+                                g = m.groups()
+                                idx = int(g[0])
+                                if idx not in seen:
+                                    summary.append({
+                                        'index': idx,
+                                        'size': g[1],
+                                        'chamfer': g[2],
+                                        'type': g[3],
+                                        'count': int(g[4]),
+                                        'mat_number': g[5],
+                                        'family_number': ''
+                                    })
+                                    seen.add(idx)
+                                    print(f"  Found BOM row {idx}: {g[3]}")
+
+    # Method 2: Extract from single-row tables with proper structure
     for table in tables:
         if table and len(table) == 1 and table[0] and len(table[0]) >= 6:
             row = table[0]
@@ -309,10 +337,10 @@ def extract_bom_layer_aware(tables: list, raw_text: str, header_positions: dict,
                     idx = int(idx_str)
                     if idx in seen:
                         continue
-                    
+
                     ctype = str(row[3]).strip().replace('\xad', '-') if row[3] else ''
                     mat = str(row[5]).strip() if row[5] else ''
-                    
+
                     if ctype and mat and len(mat) >= 5:
                         count_str = str(row[4]).strip() if row[4] else '0'
                         summary.append({
@@ -327,22 +355,22 @@ def extract_bom_layer_aware(tables: list, raw_text: str, header_positions: dict,
                         seen.add(idx)
             except:
                 pass
-    
-    # Fallback to text parsing with layer filtering
-    if not summary:
-        lines = raw_text.replace('\xad', '-').split('\n')
-        for line in lines:
-            m = re.match(r'^(\d+)\s+(\S+)\s+(\S+)\s+(CT\w*|WC-?MAT\d*)\s+(\d+)\s+(\d{5,})', line.strip())
-            if m:
-                g = m.groups()
-                idx = int(g[0])
-                if idx not in seen:
-                    summary.append({
-                        'index': idx, 'size': g[1], 'chamfer': g[2], 
-                        'type': g[3], 'count': int(g[4]), 'mat_number': g[5], 'family_number': ''
-                    })
-                    seen.add(idx)
-    
+
+    # Method 3: Parse raw text to catch any missed rows
+    lines = raw_text.replace('\xad', '-').split('\n')
+    for line in lines:
+        m = bom_pattern.match(line.strip())
+        if m:
+            g = m.groups()
+            idx = int(g[0])
+            if idx not in seen:
+                summary.append({
+                    'index': idx, 'size': g[1], 'chamfer': g[2],
+                    'type': g[3], 'count': int(g[4]), 'mat_number': g[5], 'family_number': ''
+                })
+                seen.add(idx)
+
+    print(f"  Total BOM rows: {len(summary)}")
     return sorted(summary, key=lambda x: x['index'])
 
 
