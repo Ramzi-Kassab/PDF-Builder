@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Halliburton PDF Generator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f0f0f0; font-size: 12px; }
+        
+        .app-header { background: #C8102E; color: white; padding: 10px 20px; }
+        .app-header h1 { font-size: 1.2rem; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 15px; }
+        
+        .btn { background: #C8102E; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .btn:hover { background: #a00d24; }
+        .btn-green { background: #28a745; }
+        .btn-green:hover { background: #1e7e34; }
+        .btn-gray { background: #666; }
+        .btn-sm { padding: 3px 8px; font-size: 10px; }
+        
+        .upload-section { background: white; padding: 30px; border-radius: 8px; text-align: center; margin-bottom: 15px; }
+        .upload-area { border: 2px dashed #ccc; padding: 40px; border-radius: 8px; cursor: pointer; }
+        .upload-area:hover { border-color: #C8102E; background: #fff5f5; }
+        
+        .hidden { display: none !important; }
+        .data-section { display: none; }
+        .data-section.active { display: block; }
+        
+        .tabs { display: flex; gap: 5px; margin-bottom: 15px; background: white; padding: 10px; border-radius: 8px; }
+        .tab { padding: 8px 16px; cursor: pointer; border-radius: 4px; font-weight: bold; color: #666; }
+        .tab:hover { background: #f0f0f0; }
+        .tab.active { background: #C8102E; color: white; }
+        .tab-content { display: none; background: white; padding: 15px; border-radius: 8px; }
+        .tab-content.active { display: block; }
+        
+        .stats-row { display: flex; gap: 10px; margin-bottom: 15px; }
+        .stat-box { flex: 1; background: #C8102E; color: white; padding: 15px; border-radius: 8px; text-align: center; }
+        .stat-box .num { font-size: 24px; font-weight: bold; }
+        .stat-box .label { font-size: 11px; opacity: 0.9; }
+        
+        .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+        .form-group { flex: 1; min-width: 150px; }
+        .form-group label { display: block; font-weight: bold; margin-bottom: 3px; font-size: 11px; color: #555; }
+        .form-group input, .form-group select { width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+        
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #333; padding: 6px; text-align: center; }
+        th { background: #555; color: white; }
+        tr:nth-child(even) { background: #f5f5f5; }
+        
+        .message { padding: 10px; border-radius: 4px; margin-bottom: 10px; }
+        .message.success { background: #d4edda; color: #155724; }
+        .message.error { background: #f8d7da; color: #721c24; }
+        
+        /* ========== DOCUMENT PREVIEW - MATCHING ORIGINAL ========== */
+        .doc-preview { background: white; padding: 15px; border: 2px solid #333; }
+        
+        .doc-header { display: flex; align-items: stretch; margin-bottom: 10px; }
+        .doc-logo { background: #C8102E; color: white; padding: 8px 15px; font-weight: bold; font-size: 13px; display: flex; align-items: center; }
+        .doc-info { display: flex; flex-wrap: wrap; }
+        .doc-info-box { border: 1px solid #333; padding: 5px 10px; font-size: 10px; min-width: 100px; }
+        
+        .doc-content { display: flex; gap: 15px; margin-bottom: 15px; }
+        .doc-bom { flex: 1; }
+        .doc-bom table { font-size: 10px; }
+        .doc-groups { min-width: 80px; }
+        .doc-groups h4 { text-align: center; margin-bottom: 8px; font-size: 11px; }
+        .group-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+        .group-box { width: 18px; height: 18px; border: 1px solid #333; }
+        .group-box.g1 { background: white; }
+        .group-box.g3 { background: #808080; }
+        .group-box.g4 { background: #B0B0B0; }
+        
+        /* ========== BLADE STYLES - NO INTERNAL BORDERS ========== */
+        .blade-block { border: 2px solid #333; margin-bottom: 12px; background: white; }
+        .blade-inner { display: flex; }
+        
+        /* Gray background for blade label like original */
+        .blade-label { 
+            width: 50px; 
+            background: #808080; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-weight: bold; 
+            font-size: 18px; 
+            color: white;
+            border-right: 2px solid #333;
+        }
+        
+        .blade-rows-wrap { flex: 1; }
+        
+        .blade-row { display: flex; }
+        .blade-row:first-child { border-bottom: 1px solid #333; }
+        
+        /* Gray background for row label like original */
+        .row-label { 
+            width: 25px; 
+            background: #808080; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-weight: bold; 
+            font-size: 10px; 
+            color: white;
+            writing-mode: vertical-rl; 
+            transform: rotate(180deg);
+        }
+        
+        /* NO borders between positions - just flow together */
+        .positions-wrap { 
+            display: flex; 
+            flex: 1; 
+            flex-wrap: wrap;
+            padding: 5px;
+            background: white;
+        }
+        
+        /* Position group - NO border */
+        .pos-group {
+            display: flex;
+            flex-direction: column;
+            margin-right: 5px;
+        }
+        
+        .pos-label {
+            font-size: 7px;
+            font-weight: bold;
+            color: #333;
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            margin-right: 2px;
+        }
+        
+        .pos-cutters {
+            display: flex;
+            align-items: flex-start;
+        }
+        
+        /* Individual cutter - clean look */
+        .cutter { 
+            text-align: center; 
+            padding: 2px 3px;
+            min-width: 40px;
+        }
+        
+        .cutter-type { font-size: 7px; margin-bottom: 1px; color: #333; }
+        
+        .cutter-circle { 
+            width: 28px; 
+            height: 28px; 
+            border-radius: 50%; 
+            border: 1px solid #333; 
+            margin: 0 auto; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-weight: bold; 
+            font-size: 12px; 
+        }
+        
+        /* Circle colors based on GROUP */
+        .cutter-circle.group-1 { background: white; color: #333; }
+        .cutter-circle.group-2 { background: white; color: #333; }
+        .cutter-circle.group-3 { background: #808080; color: white; }
+        .cutter-circle.group-4 { background: #B0B0B0; color: white; }
+        
+        .cutter-chamfer { font-size: 6px; margin-top: 1px; color: #333; }
+        
+        /* Editor specific */
+        .blade-toolbar { background: #e0e0e0; padding: 5px; border-bottom: 1px solid #333; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+        .blade-toolbar select, .blade-toolbar input { padding: 3px; font-size: 10px; }
+        
+        .pos-group.editable { cursor: pointer; padding: 3px; border-radius: 4px; }
+        .pos-group.editable:hover { background: #fffde7; }
+        
+        .action-bar { display: flex; gap: 10px; margin-top: 15px; padding-top: 15px; border-top: 1px solid #ddd; }
+        
+        /* Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
+        .modal.active { display: flex; }
+        .modal-box { background: white; padding: 20px; border-radius: 8px; max-width: 450px; width: 90%; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
+        .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="app-header">
+        <h1>HALLIBURTON PDF Generator</h1>
+    </div>
+    
+    <div class="container">
+        <!-- Upload -->
+        <div class="upload-section" id="uploadSection">
+            <div class="upload-area" id="uploadArea">
+                <p style="font-size:40px; margin-bottom:10px;">📄</p>
+                <p>Drag & drop Halliburton PDF here or click to select</p>
+                <input type="file" id="fileInput" accept=".pdf" style="display:none;">
+                <button class="btn" style="margin-top:15px;" onclick="document.getElementById('fileInput').click()">Select File</button>
+            </div>
+        </div>
+        
+        <!-- Data Section -->
+        <div class="data-section" id="dataSection">
+            <div class="stats-row">
+                <div class="stat-box"><div class="num" id="statBlades">0</div><div class="label">Blades</div></div>
+                <div class="stat-box"><div class="num" id="statCutters">0</div><div class="label">Total Cutters</div></div>
+                <div class="stat-box"><div class="num" id="statTypes">0</div><div class="label">Cutter Types</div></div>
+            </div>
+            
+            <div class="tabs">
+                <div class="tab active" data-tab="fullpage">Full Page</div>
+                <div class="tab" data-tab="header">Header</div>
+                <div class="tab" data-tab="bom">BOM Table</div>
+                <div class="tab" data-tab="blades">Blade Editor</div>
+                <div class="tab" data-tab="raw">Raw Text</div>
+            </div>
+            
+            <!-- Full Page Tab -->
+            <div class="tab-content active" id="tab-fullpage">
+                <div class="doc-preview" id="docPreview"></div>
+            </div>
+            
+            <!-- Header Tab -->
+            <div class="tab-content" id="tab-header">
+                <h3 style="margin-bottom:15px;">Document Header</h3>
+                <div class="form-row">
+                    <div class="form-group"><label>SN Number</label><input type="text" id="snNumber" value="0"></div>
+                    <div class="form-group"><label>Mat Number</label><input type="text" id="matNumber"></div>
+                    <div class="form-group"><label>Date Created</label><input type="text" id="dateCreated"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>Revision Level</label><input type="text" id="revisionLevel" value="D - 390254"></div>
+                    <div class="form-group"><label>Software Version</label><input type="text" id="softwareVersion" value="1.0.9200.39438"></div>
+                    <div class="form-group"><label>Groups (comma separated)</label><input type="text" id="groups" value="1, 3, 4"></div>
+                </div>
+            </div>
+            
+            <!-- BOM Tab -->
+            <div class="tab-content" id="tab-bom">
+                <h3 style="margin-bottom:15px;">Bill of Materials</h3>
+                <div style="margin-bottom:15px; padding:10px; background:#f5f5f5; border-radius:4px;">
+                    <strong>Add Cutter:</strong>
+                    <div class="form-row" style="margin-top:10px;">
+                        <div class="form-group" style="flex:2;">
+                            <label>Select Mat # (auto-fills details)</label>
+                            <select id="bomMatSelect" onchange="fillBomDetails()">
+                                <option value="">-- Select Cutter --</option>
+                            </select>
+                        </div>
+                        <div class="form-group"><label>Count</label><input type="number" id="newBomCount" value="1" min="1"></div>
+                        <div class="form-group" style="flex:0; align-self:flex-end;"><button class="btn btn-green" onclick="addBomRow()">Add</button></div>
+                    </div>
+                    <div class="form-row" style="margin-top:5px;">
+                        <div class="form-group"><label>Size</label><input type="text" id="newBomSize" readonly style="background:#eee;"></div>
+                        <div class="form-group"><label>Chamfer</label><input type="text" id="newBomChamfer" readonly style="background:#eee;"></div>
+                        <div class="form-group"><label>Type</label><input type="text" id="newBomType" readonly style="background:#eee;"></div>
+                    </div>
+                </div>
+                <table id="bomTable">
+                    <thead><tr><th>#</th><th>Size</th><th>Chamfer</th><th>Type</th><th>Count</th><th>Mat #</th><th>Family #</th><th></th></tr></thead>
+                    <tbody id="bomBody"></tbody>
+                </table>
+            </div>
+            
+            <!-- Blades Tab -->
+            <div class="tab-content" id="tab-blades">
+                <h3 style="margin-bottom:15px;">Blade Editor</h3>
+                <p style="margin-bottom:10px; font-size:11px; color:#666;">
+                    <strong>Note:</strong> Each circle = 1 cutter. The number inside = Group number (1, 3, or 4).
+                </p>
+                <div style="margin-bottom:10px;">
+                    <button class="btn btn-green" onclick="addNewBlade()">+ Add New Blade</button>
+                </div>
+                <div id="bladesEditor"></div>
+            </div>
+            
+            <!-- Raw Text Tab -->
+            <div class="tab-content" id="tab-raw">
+                <h3 style="margin-bottom:15px;">Raw Extracted Text</h3>
+                <div style="display:flex; background:#f8f8f8; border:1px solid #ddd; max-height:400px; overflow:auto; font-family:monospace; font-size:10px;">
+                    <div id="lineNumbers" style="background:#e0e0e0; padding:8px; text-align:right; border-right:1px solid #ccc; min-width:40px;"></div>
+                    <div id="rawTextContent" style="padding:8px; white-space:pre;"></div>
+                </div>
+            </div>
+            
+            <div class="action-bar">
+                <button class="btn btn-green" onclick="generatePDF()">📄 Generate PDF</button>
+                <button class="btn btn-gray" onclick="exportJSON()">💾 Export JSON</button>
+                <button class="btn btn-gray" onclick="resetApp()">🔄 New Upload</button>
+            </div>
+        </div>
+        
+        <div id="resultMessage" class="message hidden"></div>
+    </div>
+    
+    <!-- Add Cutter Modal -->
+    <div class="modal" id="cutterModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Add Cutter</h3>
+                <button class="modal-close" onclick="closeCutterModal()">&times;</button>
+            </div>
+            <input type="hidden" id="modalBladeIdx">
+            <input type="hidden" id="modalRow">
+            <input type="hidden" id="modalPos">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Cutter Type</label>
+                    <select id="modalCutterType" onchange="updateModalGroup()">
+                        <option value="CT418" data-group="1">CT418 (Group 1)</option>
+                        <option value="CT170" data-group="1">CT170 (Group 1)</option>
+                        <option value="CT179T" data-group="3">CT179T (Group 3)</option>
+                        <option value="CT200NL" data-group="4">CT200NL (Group 4)</option>
+                        <option value="CT31" data-group="1">CT31 (Group 1)</option>
+                        <option value="WC-MAT400" data-group="2">WC-MAT400 (Group 2)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Group (shown in circle)</label>
+                    <input type="number" id="modalGroup" value="1" min="1" max="4">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Chamfer</label>
+                    <select id="modalChamfer">
+                        <option value="18C-60">18C-60</option>
+                        <option value="U-60">U-60</option>
+                        <option value="18C">18C</option>
+                        <option value="DROP-IN">DROP-IN</option>
+                        <option value="NA">NA</option>
+                        <option value="">None</option>
+                    </select>
+                </div>
+            </div>
+            <div style="margin-top:15px; text-align:right;">
+                <button class="btn btn-gray" onclick="closeCutterModal()">Cancel</button>
+                <button class="btn btn-green" onclick="saveCutter()">Add Cutter</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentData = null;
+        
+        // Cutter catalog with GROUP info
+        const cutterCatalog = {
+            '1146346': { size: '1313', chamfer: '18C-60', type: 'CT418', group: 1 },
+            '649901': { size: '8MM', chamfer: 'NA', type: 'WC-MAT400', group: 2 },
+            '2001155': { size: '1313', chamfer: 'U-60', type: 'CT179T', group: 3 },
+            '871781': { size: '1313', chamfer: '18C-60', type: 'CT200NL', group: 4 },
+            '1271790': { size: '1613', chamfer: '18C-60', type: 'CT170', group: 1 },
+            '1146737': { size: '1613', chamfer: '18C-60', type: 'CT418', group: 1 }
+        };
+        
+        // Type to group mapping
+        const typeToGroup = {
+            'CT418': 1, 'CT170': 1, 'CT31': 1,
+            'WC-MAT400': 2,
+            'CT179T': 3,
+            'CT200NL': 4
+        };
+        
+        // Tab switching
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+                if (tab.dataset.tab === 'fullpage') renderFullPage();
+            });
+        });
+        
+        // Upload handlers
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.style.borderColor = '#C8102E'; });
+        uploadArea.addEventListener('dragleave', () => uploadArea.style.borderColor = '#ccc');
+        uploadArea.addEventListener('drop', e => { e.preventDefault(); uploadArea.style.borderColor = '#ccc'; if(e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]); });
+        fileInput.addEventListener('change', e => { if(e.target.files[0]) uploadFile(e.target.files[0]); });
+        
+        function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+            document.getElementById('uploadSection').classList.add('hidden');
+            
+            fetch('/upload', { method: 'POST', body: formData })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    currentData = data.data;
+                    // Convert old qty format to new group format
+                    convertToGroupFormat();
+                    loadData();
+                    document.getElementById('dataSection').classList.add('active');
+                } else {
+                    alert('Error: ' + data.error);
+                    document.getElementById('uploadSection').classList.remove('hidden');
+                }
+            });
+        }
+        
+        function convertToGroupFormat() {
+            // Convert from qty-based to group-based format
+            // Each cell becomes: { type, group, chamfer }
+            // group = the number shown in circle (based on cutter type)
+            if (!currentData.blades) return;
+            
+            currentData.blades.forEach(blade => {
+                ['r1', 'r2'].forEach(rowKey => {
+                    if (blade[rowKey]) {
+                        Object.keys(blade[rowKey]).forEach(pos => {
+                            const oldCells = blade[rowKey][pos];
+                            const newCells = [];
+                            
+                            oldCells.forEach(cell => {
+                                // Get group from type
+                                const group = typeToGroup[cell.type] || 1;
+                                // qty tells us how many cutters of this type
+                                // Each one becomes a separate cell
+                                const count = cell.qty || 1;
+                                for (let i = 0; i < count; i++) {
+                                    newCells.push({
+                                        type: cell.type,
+                                        group: group,
+                                        chamfer: cell.chamfer || ''
+                                    });
+                                }
+                            });
+                            
+                            blade[rowKey][pos] = newCells;
+                        });
+                    }
+                });
+            });
+        }
+        
+        function loadData() {
+            const d = currentData;
+            document.getElementById('snNumber').value = d.header.sn_number || '0';
+            document.getElementById('matNumber').value = d.header.mat_number || '';
+            document.getElementById('dateCreated').value = d.header.date_created || '';
+            document.getElementById('revisionLevel').value = d.header.revision_level || '';
+            document.getElementById('softwareVersion').value = d.header.software_version || '';
+            document.getElementById('groups').value = (d.groups || [1,3,4]).join(', ');
+            
+            renderBomTable();
+            renderBladesEditor();
+            renderRawText();
+            updateStats();
+            populateMatSelect();
+            renderFullPage();
+        }
+        
+        function populateMatSelect() {
+            const sel = document.getElementById('bomMatSelect');
+            sel.innerHTML = '<option value="">-- Select Cutter --</option>';
+            Object.entries(cutterCatalog).forEach(([mat, info]) => {
+                sel.innerHTML += `<option value="${mat}">${mat} - ${info.type} (${info.size}, ${info.chamfer})</option>`;
+            });
+        }
+        
+        function fillBomDetails() {
+            const mat = document.getElementById('bomMatSelect').value;
+            if (cutterCatalog[mat]) {
+                document.getElementById('newBomSize').value = cutterCatalog[mat].size;
+                document.getElementById('newBomChamfer').value = cutterCatalog[mat].chamfer;
+                document.getElementById('newBomType').value = cutterCatalog[mat].type;
+            } else {
+                document.getElementById('newBomSize').value = '';
+                document.getElementById('newBomChamfer').value = '';
+                document.getElementById('newBomType').value = '';
+            }
+        }
+        
+        function renderBomTable() {
+            const tbody = document.getElementById('bomBody');
+            tbody.innerHTML = '';
+            (currentData.summary || []).forEach((row, i) => {
+                tbody.innerHTML += `<tr>
+                    <td>${row.index}</td>
+                    <td>${row.size}</td>
+                    <td>${row.chamfer}</td>
+                    <td>${row.type}</td>
+                    <td><input type="number" value="${row.count}" style="width:50px;text-align:center;" onchange="updateBomCount(${i}, this.value)"></td>
+                    <td>${row.mat_number}</td>
+                    <td>${row.family_number || ''}</td>
+                    <td><button class="btn btn-sm" style="background:#dc3545;" onclick="removeBom(${i})">✕</button></td>
+                </tr>`;
+            });
+        }
+        
+        function addBomRow() {
+            const mat = document.getElementById('bomMatSelect').value;
+            if (!mat) { alert('Select a cutter first'); return; }
+            
+            if (!currentData.summary) currentData.summary = [];
+            currentData.summary.push({
+                index: currentData.summary.length + 1,
+                size: document.getElementById('newBomSize').value,
+                chamfer: document.getElementById('newBomChamfer').value,
+                type: document.getElementById('newBomType').value,
+                count: parseInt(document.getElementById('newBomCount').value) || 1,
+                mat_number: mat,
+                family_number: ''
+            });
+            
+            renderBomTable();
+            updateStats();
+            document.getElementById('bomMatSelect').value = '';
+            fillBomDetails();
+        }
+        
+        function updateBomCount(idx, val) {
+            currentData.summary[idx].count = parseInt(val) || 0;
+            updateStats();
+        }
+        
+        function removeBom(idx) {
+            currentData.summary.splice(idx, 1);
+            currentData.summary.forEach((r, i) => r.index = i + 1);
+            renderBomTable();
+            updateStats();
+        }
+        
+        function renderBladesEditor() {
+            const container = document.getElementById('bladesEditor');
+            container.innerHTML = '';
+            
+            (currentData.blades || []).forEach((blade, bi) => {
+                let html = `<div class="blade-block">
+                    <div class="blade-toolbar">
+                        <strong>${blade.name}</strong>
+                        <span style="margin-left:10px;">Add Position:</span>
+                        <select onchange="addPosition(${bi}, 'r1', this.value); this.value='';">
+                            <option value="">R1 +</option>
+                            <option value="CONE">CONE</option>
+                            <option value="NOSE">NOSE</option>
+                            <option value="SHOULDER">SHOULDER</option>
+                            <option value="GAUGE">GAUGE</option>
+                            <option value="PAD">PAD</option>
+                        </select>
+                        <select onchange="addPosition(${bi}, 'r2', this.value); this.value='';">
+                            <option value="">R2 +</option>
+                            <option value="CONE">CONE</option>
+                            <option value="NOSE">NOSE</option>
+                            <option value="SHOULDER">SHOULDER</option>
+                            <option value="GAUGE">GAUGE</option>
+                            <option value="PAD">PAD</option>
+                        </select>
+                        <button class="btn btn-sm" style="background:#dc3545; margin-left:auto;" onclick="removeBlade(${bi})">Remove Blade</button>
+                    </div>
+                    <div class="blade-inner">
+                        <div class="blade-label">${blade.name}</div>
+                        <div class="blade-rows-wrap">
+                            ${renderBladeRow(blade.r1, bi, 'r1', 'R1', true)}
+                            ${renderBladeRow(blade.r2, bi, 'r2', 'R2', true)}
+                        </div>
+                    </div>
+                </div>`;
+                container.innerHTML += html;
+            });
+        }
+        
+        function renderBladeRow(rowData, bladeIdx, rowKey, rowLabel, editable = false) {
+            let html = `<div class="blade-row">
+                <div class="row-label">${rowLabel}</div>
+                <div class="positions-wrap">`;
+            
+            ['CONE','NOSE','SHOULDER','GAUGE','PAD'].forEach(pos => {
+                const cells = (rowData && rowData[pos]) || [];
+                if (cells.length > 0) {
+                    const editClass = editable ? 'editable' : '';
+                    html += `<div class="pos-group ${editClass}">
+                        <div style="display:flex; align-items:flex-start;">
+                            <div class="pos-label">${pos}</div>
+                            <div class="pos-cutters">`;
+                    
+                    cells.forEach((c, ci) => {
+                        const groupClass = `group-${c.group || 1}`;
+                        const clickHandler = editable ? `onclick="editCutter(${bladeIdx},'${rowKey}','${pos}',${ci})"` : '';
+                        html += `<div class="cutter" ${clickHandler} style="${editable ? 'cursor:pointer;' : ''}">
+                            <div class="cutter-type">${c.type}</div>
+                            <div class="cutter-circle ${groupClass}">${c.group || 1}</div>
+                            <div class="cutter-chamfer">${c.chamfer || ''}</div>
+                        </div>`;
+                    });
+                    
+                    if (editable) {
+                        html += `<button class="btn btn-sm btn-green" onclick="openCutterModal(${bladeIdx},'${rowKey}','${pos}')" style="margin-left:3px; padding:2px 5px; align-self:center;">+</button>`;
+                    }
+                    
+                    html += `</div></div></div>`;
+                }
+            });
+            
+            html += `</div></div>`;
+            return html;
+        }
+        
+        function addPosition(bladeIdx, rowKey, pos) {
+            if (!pos) return;
+            if (!currentData.blades[bladeIdx][rowKey]) currentData.blades[bladeIdx][rowKey] = {};
+            if (!currentData.blades[bladeIdx][rowKey][pos]) currentData.blades[bladeIdx][rowKey][pos] = [];
+            
+            // Add one cutter with default values
+            currentData.blades[bladeIdx][rowKey][pos].push({ 
+                type: 'CT418', 
+                group: 1, 
+                chamfer: '18C-60' 
+            });
+            
+            renderBladesEditor();
+            updateStats();
+        }
+        
+        function updateModalGroup() {
+            const sel = document.getElementById('modalCutterType');
+            const type = sel.value;
+            document.getElementById('modalGroup').value = typeToGroup[type] || 1;
+        }
+        
+        function openCutterModal(bladeIdx, rowKey, pos) {
+            document.getElementById('modalBladeIdx').value = bladeIdx;
+            document.getElementById('modalRow').value = rowKey;
+            document.getElementById('modalPos').value = pos;
+            document.getElementById('modalCutterType').value = 'CT418';
+            document.getElementById('modalGroup').value = '1';
+            document.getElementById('modalChamfer').value = '18C-60';
+            document.getElementById('cutterModal').classList.add('active');
+        }
+        
+        function closeCutterModal() {
+            document.getElementById('cutterModal').classList.remove('active');
+        }
+        
+        function saveCutter() {
+            const bi = parseInt(document.getElementById('modalBladeIdx').value);
+            const row = document.getElementById('modalRow').value;
+            const pos = document.getElementById('modalPos').value;
+            
+            currentData.blades[bi][row][pos].push({
+                type: document.getElementById('modalCutterType').value,
+                group: parseInt(document.getElementById('modalGroup').value) || 1,
+                chamfer: document.getElementById('modalChamfer').value
+            });
+            
+            closeCutterModal();
+            renderBladesEditor();
+            updateStats();
+        }
+        
+        function editCutter(bladeIdx, rowKey, pos, cellIdx) {
+            const cell = currentData.blades[bladeIdx][rowKey][pos][cellIdx];
+            const action = prompt(`Cutter: ${cell.type} (Group: ${cell.group})\nType "delete" to remove, or enter new group number:`, cell.group);
+            if (action === null) return;
+            if (action.toLowerCase() === 'delete') {
+                currentData.blades[bladeIdx][rowKey][pos].splice(cellIdx, 1);
+                if (currentData.blades[bladeIdx][rowKey][pos].length === 0) {
+                    delete currentData.blades[bladeIdx][rowKey][pos];
+                }
+            } else {
+                const g = parseInt(action);
+                if (!isNaN(g) && g >= 1 && g <= 4) cell.group = g;
+            }
+            renderBladesEditor();
+            updateStats();
+        }
+        
+        function addNewBlade() {
+            if (!currentData.blades) currentData.blades = [];
+            const name = 'B' + (currentData.blades.length + 1);
+            currentData.blades.push({
+                name: name,
+                r1: { 'CONE': [{ type: 'CT418', group: 1, chamfer: '18C-60' }] },
+                r2: { 'GAUGE': [{ type: 'WC-MAT400', group: 2, chamfer: '' }] }
+            });
+            renderBladesEditor();
+            updateStats();
+        }
+        
+        function removeBlade(idx) {
+            currentData.blades.splice(idx, 1);
+            renderBladesEditor();
+            updateStats();
+        }
+        
+        function renderRawText() {
+            const text = currentData.raw_text || '';
+            const lines = text.split('\n');
+            document.getElementById('lineNumbers').innerHTML = lines.map((_, i) => `<div>${i+1}</div>`).join('');
+            document.getElementById('rawTextContent').innerHTML = lines.map(l => `<div>${l || ' '}</div>`).join('');
+        }
+        
+        function updateStats() {
+            const blades = currentData.blades || [];
+            let totalCutters = 0;
+            
+            // Count circles (each cell = 1 cutter)
+            blades.forEach(blade => {
+                ['r1', 'r2'].forEach(row => {
+                    if (blade[row]) {
+                        Object.values(blade[row]).forEach(cells => {
+                            totalCutters += cells.length;  // Each cell = 1 cutter
+                        });
+                    }
+                });
+            });
+            
+            document.getElementById('statBlades').textContent = blades.length;
+            document.getElementById('statCutters').textContent = totalCutters;
+            document.getElementById('statTypes').textContent = (currentData.summary || []).length;
+        }
+        
+        function renderFullPage() {
+            const groups = document.getElementById('groups').value.split(',').map(g => parseInt(g.trim())).filter(g => !isNaN(g));
+            
+            let html = `
+                <div class="doc-header">
+                    <div class="doc-logo">HALLIBURTON</div>
+                    <div class="doc-info">
+                        <div class="doc-info-box">SN Number: ${document.getElementById('snNumber').value}</div>
+                        <div class="doc-info-box">Mat Number: ${document.getElementById('matNumber').value}</div>
+                        <div class="doc-info-box">Date Created: ${document.getElementById('dateCreated').value}</div>
+                    </div>
+                </div>
+                <div style="display:flex; margin-bottom:10px;">
+                    <div class="doc-info-box" style="flex:1;">Revision Level: ${document.getElementById('revisionLevel').value}</div>
+                    <div class="doc-info-box" style="flex:1;">ADesc Software Version: ${document.getElementById('softwareVersion').value}</div>
+                </div>
+                
+                <div class="doc-content">
+                    <div class="doc-bom">
+                        <table>
+                            <thead><tr><th></th><th>Size</th><th>Chamfer</th><th>Type</th><th>Count</th><th>Mat #</th><th>Family #</th></tr></thead>
+                            <tbody>`;
+            
+            (currentData.summary || []).forEach(r => {
+                html += `<tr><td>${r.index}</td><td>${r.size}</td><td>${r.chamfer}</td><td>${r.type}</td><td>${r.count}</td><td>${r.mat_number}</td><td>${r.family_number||''}</td></tr>`;
+            });
+            
+            html += `</tbody></table></div>
+                <div class="doc-groups">
+                    <h4>Group</h4>`;
+            
+            groups.forEach(g => {
+                html += `<div class="group-item"><div class="group-box g${g}"></div><span>${g}</span></div>`;
+            });
+            
+            html += `</div></div>`;
+            
+            // Blades - NO internal borders
+            (currentData.blades || []).forEach(blade => {
+                html += renderBladePreview(blade);
+            });
+            
+            document.getElementById('docPreview').innerHTML = html;
+        }
+        
+        function renderBladePreview(blade) {
+            let html = `<div class="blade-block">
+                <div class="blade-inner">
+                    <div class="blade-label">${blade.name}</div>
+                    <div class="blade-rows-wrap">
+                        ${renderBladeRow(blade.r1, 0, 'r1', 'R1', false)}
+                        ${renderBladeRow(blade.r2, 0, 'r2', 'R2', false)}
+                    </div>
+                </div>
+            </div>`;
+            return html;
+        }
+        
+        function collectFormData() {
+            return {
+                header: {
+                    sn_number: document.getElementById('snNumber').value,
+                    mat_number: document.getElementById('matNumber').value,
+                    date_created: document.getElementById('dateCreated').value,
+                    revision_level: document.getElementById('revisionLevel').value,
+                    software_version: document.getElementById('softwareVersion').value
+                },
+                summary: currentData.summary || [],
+                groups: document.getElementById('groups').value.split(',').map(g => parseInt(g.trim())).filter(g => !isNaN(g)),
+                blades: currentData.blades || []
+            };
+        }
+        
+        function generatePDF() {
+            fetch('/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(collectFormData())
+            })
+            .then(r => r.json())
+            .then(result => {
+                if (result.success) {
+                    showMsg('PDF generated!', 'success');
+                    window.open(result.download_url, '_blank');
+                } else {
+                    showMsg('Error: ' + result.error, 'error');
+                }
+            });
+        }
+        
+        function exportJSON() {
+            fetch('/export-json', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(collectFormData())
+            })
+            .then(r => r.json())
+            .then(result => {
+                if (result.success) window.open(result.download_url, '_blank');
+            });
+        }
+        
+        function resetApp() {
+            currentData = null;
+            document.getElementById('dataSection').classList.remove('active');
+            document.getElementById('uploadSection').classList.remove('hidden');
+            document.getElementById('fileInput').value = '';
+        }
+        
+        function showMsg(msg, type) {
+            const el = document.getElementById('resultMessage');
+            el.textContent = msg;
+            el.className = 'message ' + type;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 4000);
+        }
+    </script>
+</body>
+</html>
