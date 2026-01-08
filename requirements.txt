@@ -1,4 +1,13 @@
-flask>=2.0.0
-reportlab>=4.0.0
-pdfplumber>=0.10.0
+# Web Framework
+Flask>=2.0.0
 Werkzeug>=2.0.0
+
+# PDF Processing
+PyMuPDF>=1.23.0
+
+# PDF Generation (browser-based rendering)
+playwright>=1.40.0
+Jinja2>=3.0.0
+
+# PowerPoint Generation
+python-pptx>=0.6.21

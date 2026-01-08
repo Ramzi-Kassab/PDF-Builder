@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ header.mat_number }} - Cutter Layout</title>
+    <style>
+        /*
+         * PDF Template with Dynamic Scaling
+         * Reference: 1283277_B.pdf with 17 cutters = 100%
+         * Scale formula: scale = min(1, 17 / max_cutters)
+         */
+
+        /* Dynamic scale based on max cutters (passed from generator) */
+        :root {
+            --scale: {{ scale | default(1.0) }};
+            --base-cutter-width: 44px;
+            --base-cutter-circle: 34px;
+            --base-cutter-font: 14px;
+            --base-type-font: 7px;
+            --base-pos-label-height: 60px;
+            --base-blade-label-width: 50px;
+            --base-row-label-width: 35px;
+            --base-blade-font: 32px;
+            --base-row-font: 16px;
+
+            /* Calculated scaled values */
+            --cutter-width: calc(var(--base-cutter-width) * var(--scale));
+            --cutter-circle: calc(var(--base-cutter-circle) * var(--scale));
+            --cutter-font: calc(var(--base-cutter-font) * var(--scale));
+            --type-font: calc(var(--base-type-font) * var(--scale));
+            --pos-label-height: calc(var(--base-pos-label-height) * var(--scale));
+            --blade-label-width: calc(var(--base-blade-label-width) * var(--scale));
+            --row-label-width: calc(var(--base-row-label-width) * var(--scale));
+            --blade-font: calc(var(--base-blade-font) * var(--scale));
+            --row-font: calc(var(--base-row-font) * var(--scale));
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        @page {
+            size: 11in 17in;
+            margin: 0.2in 0.25in;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            font-size: 11px;
+            background: white;
+            color: #333;
+            width: 100%;
+        }
+
+        .doc-preview {
+            background: white;
+            width: 100%;
+        }
+
+        /* ========== HEADER FRAME (with border) ========== */
+        .doc-header-frame {
+            border: 2px solid #333;
+            padding: 8px 15px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            width: 100%;
+        }
+        .doc-logo {
+            flex: 0 0 auto;
+            margin-right: 20px;
+        }
+        .doc-logo img {
+            height: 28px;
+            width: auto;
+        }
+        .doc-logo-text {
+            color: #C8102E;
+            font-weight: bold;
+            font-size: 28px;
+            letter-spacing: 2px;
+        }
+        .doc-header-info {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .doc-header-row {
+            display: flex;
+            font-size: 10px;
+            gap: 10px;
+        }
+        /* Each header item with border */
+        .doc-header-item {
+            white-space: nowrap;
+            border: 1px solid #999;
+            padding: 4px 10px;
+            background: #fafafa;
+        }
+        .doc-header-label { font-weight: normal; color: #555; }
+        .doc-header-value { font-weight: bold; color: #000; }
+
+        /* ========== CONTENT AREA: BOM + Group + Drill Bit ========== */
+        .doc-content {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 12px;
+            width: 100%;
+        }
+
+        /* BOM Table - 2/3 page width, borderless rows with alternating colors */
+        .doc-bom {
+            flex: 0 0 66.67%;
+            max-width: 66.67%;
+        }
+        .doc-bom table {
+            font-size: 10px;
+            border-collapse: collapse;
+            width: 100%;
+        }
+        /* Header row with border */
+        .doc-bom th {
+            background: #555;
+            color: white;
+            padding: 5px 8px;
+            font-size: 9px;
+            font-weight: bold;
+            text-align: center;
+            border: 1px solid #333;
+        }
+        /* Data rows - NO borders, alternating colors */
+        .doc-bom td {
+            padding: 4px 8px;
+            border: none;
+            text-align: center;
+        }
+        .doc-bom tbody tr:nth-child(odd) {
+            background: #ffffff;
+        }
+        .doc-bom tbody tr:nth-child(even) {
+            background: #e8e8e8;
+        }
+
+        /* Group Legend */
+        .doc-group-legend {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border: 1px solid #ccc;
+            background: #fafafa;
+            margin-left: 20px;
+        }
+        .group-shape-img {
+            width: 40px;
+            height: 40px;
+            object-fit: contain;
+        }
+        .group-shape-img-sm {
+            width: 30px;
+            height: 30px;
+            object-fit: contain;
+        }
+        .group-info {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .group-header {
+            font-weight: bold;
+            font-size: 11px;
+            color: #333;
+        }
+        .group-values {
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .group-vertical {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+        }
+        .group-item-vertical {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .group-value {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        /* Drill bit face image - no border, white background to match page */
+        .doc-drill-preview {
+            margin-left: auto;
+            background: white;
+        }
+        .doc-drill-preview img {
+            width: 140px;
+            height: 140px;
+            object-fit: contain;
+            background: white;
+            border: none;
+        }
+
+        /* ========== BLADE STYLES ========== */
+        .blade-block {
+            margin-bottom: 8px;
+            background: white;
+            page-break-inside: avoid;
+            border: 2px solid #888;
+            width: 100%;
+        }
+        .blade-inner {
+            display: flex;
+            align-items: stretch;
+            width: 100%;
+        }
+
+        /* Blade label (B1, B2, etc.) - scaled */
+        .blade-label {
+            width: var(--blade-label-width);
+            min-width: var(--blade-label-width);
+            background: #808080;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: var(--blade-font);
+            color: white;
+        }
+
+        .blade-rows-wrap {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .blade-row {
+            display: flex;
+            align-items: stretch;
+            min-height: calc(70px * var(--scale));
+            border-bottom: 1px solid #ccc;
+        }
+        .blade-row:last-child {
+            border-bottom: none;
+        }
+
+        /* Row label (R1, R2, etc.) - scaled */
+        .row-label {
+            width: var(--row-label-width);
+            min-width: var(--row-label-width);
+            background: #d0d0d0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: var(--row-font);
+            color: #333;
+        }
+
+        /* Cutters container - FULL WIDTH, no wrapping */
+        .positions-wrap {
+            display: flex;
+            flex: 1;
+            flex-wrap: nowrap;
+            padding: 4px 8px;
+            background: white;
+            align-items: center;
+        }
+
+        /* Position label (CONE, NOSE, etc.) - scaled */
+        .pos-label {
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            font-size: calc(9px * var(--scale));
+            font-weight: bold;
+            color: #444;
+            padding: 3px 3px;
+            margin-right: 2px;
+            background: #e8e8e8;
+            border-radius: 2px;
+            height: var(--pos-label-height);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Individual cutter - scaled width */
+        .cutter {
+            text-align: center;
+            width: var(--cutter-width);
+            min-width: calc(var(--cutter-width) * 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2px;
+        }
+
+        /* Cutter type text - scaled */
+        .cutter-type {
+            font-size: var(--type-font);
+            color: #333;
+            height: calc(12px * var(--scale));
+            line-height: calc(12px * var(--scale));
+            white-space: nowrap;
+            font-weight: 500;
+        }
+
+        /* Cutter circle - NO border, scaled */
+        .cutter-circle {
+            width: var(--cutter-circle);
+            height: var(--cutter-circle);
+            border-radius: 50%;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: var(--cutter-font);
+        }
+
+        /* Circle colors based on GROUP - distinct grayscale shades */
+        .cutter-circle.group-1 { background: #e0e0e0; color: #333; }
+        .cutter-circle.group-2 { background: #c8c8c8; color: #333; }
+        .cutter-circle.group-3 { background: #a0a0a0; color: #333; }
+        .cutter-circle.group-4 { background: #888888; color: white; }
+        .cutter-circle.group-5 { background: #707070; color: white; }
+        .cutter-circle.group-6 { background: #585858; color: white; }
+        .cutter-circle.group-7 { background: #404040; color: white; }
+
+        /* Chamfer text - scaled */
+        .cutter-chamfer {
+            font-size: var(--type-font);
+            color: #444;
+            height: calc(12px * var(--scale));
+            line-height: calc(12px * var(--scale));
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div class="doc-preview">
+        <!-- Header Frame -->
+        <div class="doc-header-frame">
+            <div class="doc-logo">
+                {% if images and images.halliburton_logo and images.halliburton_logo.data %}
+                    <img src="{{ images.halliburton_logo.data }}" alt="Halliburton">
+                {% else %}
+                    <span class="doc-logo-text">HALLIBURTON</span>
+                {% endif %}
+            </div>
+
+            <div class="doc-header-info">
+                <div class="doc-header-row">
+                    <div class="doc-header-item">
+                        <span class="doc-header-label">SN Number: </span>
+                        <span class="doc-header-value">{{ header.sn_number or '0' }}</span>
+                    </div>
+                    <div class="doc-header-item">
+                        <span class="doc-header-label">Mat Number: </span>
+                        <span class="doc-header-value">{{ header.mat_number or '' }}</span>
+                    </div>
+                    <div class="doc-header-item">
+                        <span class="doc-header-label">Date Created: </span>
+                        <span class="doc-header-value">{{ header.date_created or '' }}</span>
+                    </div>
+                </div>
+                <div class="doc-header-row">
+                    <div class="doc-header-item">
+                        <span class="doc-header-label">Revision Level: </span>
+                        <span class="doc-header-value">{{ header.revision_level or '' }}</span>
+                    </div>
+                    <div class="doc-header-item">
+                        <span class="doc-header-label">ADesc Software Version: </span>
+                        <span class="doc-header-value">{{ header.software_version or '' }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Content Row: BOM + Group Legend + Drill Bit -->
+        <div class="doc-content">
+            <!-- BOM Summary Table -->
+            <div class="doc-bom">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Size</th>
+                            <th>Chamfer</th>
+                            <th>Type</th>
+                            <th>Count</th>
+                            <th>Mat #</th>
+                            <th>Family #</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in summary %}
+                        <tr>
+                            <td>{{ row.index }}</td>
+                            <td>{{ row.size or '' }}</td>
+                            <td>{{ row.chamfer or '' }}</td>
+                            <td>{{ row.type or '' }}</td>
+                            <td>{{ row.count or '' }}</td>
+                            <td>{{ row.mat_number or '' }}</td>
+                            <td>{{ row.family_number or '' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Group Legend -->
+            {% if groups %}
+            <div class="doc-group-legend">
+                {% if images and images.group_shapes and images.group_shapes|length > 0 %}
+                    {# Vertical format: multiple shapes #}
+                    {% for gs in images.group_shapes %}
+                        {% if gs.data %}
+                        <img src="{{ gs.data }}" alt="Group Shape" class="group-shape-img-sm">
+                        {% endif %}
+                    {% endfor %}
+                {% elif images and images.group_shape and images.group_shape.data %}
+                    {# Comma format: single shape #}
+                    <img src="{{ images.group_shape.data }}" alt="Group Shape" class="group-shape-img">
+                {% endif %}
+                <div class="group-info">
+                    <span class="group-header">Group</span>
+                    <span class="group-values">{{ groups | join(', ') }}</span>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Drill Bit Face Preview -->
+            {% if images and images.drill_bit_face and images.drill_bit_face.data %}
+            <div class="doc-drill-preview">
+                <img src="{{ images.drill_bit_face.data }}" alt="Drill Bit Face">
+            </div>
+            {% elif images and images.drill_bit_preview and images.drill_bit_preview.data %}
+            <div class="doc-drill-preview">
+                <img src="{{ images.drill_bit_preview.data }}" alt="Drill Bit Preview">
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Blade Blocks -->
+        {% for blade in blades %}
+        <div class="blade-block">
+            <div class="blade-inner">
+                <div class="blade-label">{{ blade.name }}</div>
+                <div class="blade-rows-wrap">
+                    {% for row_key in ['r1', 'r2', 'r3', 'r4'] %}
+                        {% set row = blade[row_key] %}
+                        {% if row and (row.CONE or row.NOSE or row.SHOULDER or row.GAUGE or row.PAD) %}
+                        <div class="blade-row">
+                            <div class="row-label">{{ row_key | upper }}</div>
+                            <div class="positions-wrap">
+                                {% for pos in ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'] %}
+                                    {% if row[pos] %}
+                                        <div class="pos-label">{{ pos }}</div>
+                                        {% for cell in row[pos] %}
+                                        <div class="cutter">
+                                            <div class="cutter-type">{{ cell.type or '' }}</div>
+                                            <div class="cutter-circle group-{{ cell.group or 1 }}">{{ cell.group or '' }}</div>
+                                            <div class="cutter-chamfer">{{ cell.chamfer or '' }}</div>
+                                        </div>
+                                        {% endfor %}
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</body>
+</html>

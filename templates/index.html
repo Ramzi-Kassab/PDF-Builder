@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Halliburton PDF Generator</title>
+    <!-- Tabulator Library for MAT Selection Table -->
+    <link href="https://unpkg.com/tabulator-tables@5.5.0/dist/css/tabulator_midnight.min.css" rel="stylesheet">
+    <script type="text/javascript" src="https://unpkg.com/tabulator-tables@5.5.0/dist/js/tabulator.min.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: Arial, sans-serif; background: #f0f0f0; font-size: 12px; }
@@ -53,127 +56,471 @@
         .message.success { background: #d4edda; color: #155724; }
         .message.error { background: #f8d7da; color: #721c24; }
         
-        /* ========== DOCUMENT PREVIEW - MATCHING ORIGINAL ========== */
-        .doc-preview { background: white; padding: 15px; border: 2px solid #333; }
-        
-        .doc-header { display: flex; align-items: stretch; margin-bottom: 10px; }
-        .doc-logo { background: #C8102E; color: white; padding: 8px 15px; font-weight: bold; font-size: 13px; display: flex; align-items: center; }
-        .doc-info { display: flex; flex-wrap: wrap; }
-        .doc-info-box { border: 1px solid #333; padding: 5px 10px; font-size: 10px; min-width: 100px; }
-        
-        .doc-content { display: flex; gap: 15px; margin-bottom: 15px; }
-        .doc-bom { flex: 1; }
-        .doc-bom table { font-size: 10px; }
-        .doc-groups { min-width: 80px; }
-        .doc-groups h4 { text-align: center; margin-bottom: 8px; font-size: 11px; }
-        .group-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
-        .group-box { width: 18px; height: 18px; border: 1px solid #333; }
-        .group-box.g1 { background: white; }
-        .group-box.g3 { background: #808080; }
-        .group-box.g4 { background: #B0B0B0; }
-        
-        /* ========== BLADE STYLES - NO INTERNAL BORDERS ========== */
-        .blade-block { border: 2px solid #333; margin-bottom: 12px; background: white; }
-        .blade-inner { display: flex; }
-        
-        /* Gray background for blade label like original */
-        .blade-label { 
-            width: 50px; 
-            background: #808080; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            font-weight: bold; 
-            font-size: 18px; 
-            color: white;
-            border-right: 2px solid #333;
-        }
-        
-        .blade-rows-wrap { flex: 1; }
-        
-        .blade-row { display: flex; }
-        .blade-row:first-child { border-bottom: 1px solid #333; }
-        
-        /* Gray background for row label like original */
-        .row-label { 
-            width: 25px; 
-            background: #808080; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            font-weight: bold; 
-            font-size: 10px; 
-            color: white;
-            writing-mode: vertical-rl; 
-            transform: rotate(180deg);
-        }
-        
-        /* NO borders between positions - just flow together */
-        .positions-wrap { 
-            display: flex; 
-            flex: 1; 
-            flex-wrap: wrap;
-            padding: 5px;
+        /* ========== DOCUMENT PREVIEW - MATCHING PDF LAYOUT EXACTLY ========== */
+        /* PDF sizes: 1190x1684 or 792x1224 - scale proportionally */
+        .doc-preview {
             background: white;
+            padding: 8px;
+            font-family: Arial, sans-serif;
         }
-        
-        /* Position group - NO border */
-        .pos-group {
+
+        /* Header frame: Logo left (40%), info right (60%) - matching PDF exactly */
+        /* PDF layout: Logo takes ~40% left, header info starts at ~43% */
+        .doc-header-frame {
+            border: 1px solid #333;
+            padding: 3px 8px;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+        }
+        .doc-logo {
+            flex: 0 0 40%;  /* Fixed 40% width for logo area */
+            min-height: 16px;
+        }
+        .doc-logo img {
+            height: 14px;
+            width: auto;
+        }
+        .doc-header-info {
+            flex: 0 0 60%;  /* Header info takes remaining 60% */
             display: flex;
             flex-direction: column;
-            margin-right: 5px;
+            gap: 1px;
         }
-        
-        .pos-label {
+        .doc-header-row {
+            display: flex;
             font-size: 7px;
-            font-weight: bold;
-            color: #333;
-            writing-mode: vertical-rl;
-            transform: rotate(180deg);
-            margin-right: 2px;
+            justify-content: flex-start;
         }
-        
-        .pos-cutters {
+        /* Row 1: SN Number, Mat Number, Date Created (3 fields) */
+        .doc-header-row .doc-header-item:nth-child(1) { flex: 0 0 25%; }
+        .doc-header-row .doc-header-item:nth-child(2) { flex: 0 0 30%; }
+        .doc-header-row .doc-header-item:nth-child(3) { flex: 0 0 45%; }
+        /* Row 2: Revision Level, Software Version (2 fields) */
+        .doc-header-row-2 .doc-header-item:nth-child(1) { flex: 0 0 35%; }
+        .doc-header-row-2 .doc-header-item:nth-child(2) { flex: 0 0 65%; }
+        .doc-header-item { white-space: nowrap; }
+        .doc-header-label { font-weight: normal; }
+        .doc-header-value { font-weight: bold; }
+
+        /* Content row: BOM + Group Legend + Drill bit preview - matching PDF proportions */
+        .doc-content {
             display: flex;
             align-items: flex-start;
+            margin-bottom: 5px;
+        }
+
+        /* BOM Table - left side */
+        .doc-bom {
+            flex: 1;
+        }
+        .doc-bom table {
+            font-size: 7px;
+            border-collapse: collapse;
+        }
+        .doc-bom th {
+            background: #555;
+            color: white;
+            padding: 2px 4px;
+            font-size: 6px;
+            text-align: center;
+        }
+        .doc-bom td {
+            padding: 1px 3px;
+            border: 1px solid #ccc;
+            text-align: center;
+        }
+        .doc-bom tr:nth-child(even) {
+            background: #f5f5f5;
+        }
+
+        /* Group Legend - dynamic display based on format */
+        /* Comma format: shape + "Group" + "1,4,6" */
+        /* Vertical format: "Group" header then shape+value pairs stacked */
+        .doc-group-legend {
+            display: flex;
+            align-items: flex-start;
+            gap: 3px;
+            margin-left: 10px;
+            padding: 3px 5px;
+        }
+        .group-shape-img {
+            width: 35px;
+            height: 35px;
+            object-fit: contain;
+        }
+        .group-shape-img-sm {
+            width: 22px;
+            height: 22px;
+            object-fit: contain;
+        }
+        .group-info {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 7px;
+        }
+        .group-header {
+            font-weight: bold;
+            font-size: 6px;
+            margin-bottom: 2px;
+        }
+        .group-values {
+            font-size: 7px;
+        }
+        /* Vertical format: stacked group items */
+        .group-vertical {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+        .group-item-vertical {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .group-value {
+            font-size: 8px;
+            font-weight: bold;
+        }
+
+        /* Drill bit preview - far right */
+        .doc-drill-preview {
+            margin-left: 10px;
+        }
+        .doc-drill-preview img {
+            width: 60px;
+            height: 60px;
+            object-fit: contain;
         }
         
-        /* Individual cutter - clean look */
-        .cutter { 
-            text-align: center; 
-            padding: 2px 3px;
-            min-width: 40px;
+        /* ========== BLADE STYLES - MATCHING PDF EXACTLY ========== */
+        .blade-block { margin-bottom: 4px; background: white; }
+        .blade-inner { display: flex; align-items: stretch; }
+
+        /* Blade label (B1, B2, etc.) - gray background like PDF */
+        .blade-label {
+            width: 26px;
+            min-width: 26px;
+            background: #808080;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 12px;
+            color: white;
         }
-        
-        .cutter-type { font-size: 7px; margin-bottom: 1px; color: #333; }
-        
-        .cutter-circle { 
-            width: 28px; 
-            height: 28px; 
-            border-radius: 50%; 
-            border: 1px solid #333; 
-            margin: 0 auto; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            font-weight: bold; 
-            font-size: 12px; 
+
+        .blade-rows-wrap { flex: 1; display: flex; flex-direction: column; }
+
+        .blade-row { display: flex; align-items: center; min-height: 38px; }
+
+        /* Row label (R1, R2, etc.) - light gray like PDF */
+        .row-label {
+            width: 20px;
+            min-width: 20px;
+            background: #d0d0d0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 7px;
+            color: #333;
+            align-self: stretch;
         }
-        
-        /* Circle colors based on GROUP */
-        .cutter-circle.group-1 { background: white; color: #333; }
-        .cutter-circle.group-2 { background: white; color: #333; }
+
+        /* Cutters container - inline with position labels */
+        .positions-wrap {
+            display: flex;
+            flex: 1;
+            flex-wrap: nowrap;
+            padding: 1px 2px;
+            background: white;
+            align-items: center;
+        }
+
+        /* Position label - vertical text inline with cutters */
+        .pos-label {
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            font-size: 5px;
+            font-weight: bold;
+            color: #333;
+            padding: 0 1px;
+            margin-right: 1px;
+        }
+
+        /* Individual cutter - compact vertical layout */
+        .cutter {
+            text-align: center;
+            width: 26px;
+            min-width: 26px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .cutter-type {
+            font-size: 5px;
+            color: #333;
+            height: 9px;
+            line-height: 9px;
+            white-space: nowrap;
+        }
+
+        .cutter-circle {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 1px solid #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 8px;
+        }
+
+        /* Circle colors based on GROUP - matching PDF */
+        .cutter-circle.group-1 { background: #f0f0f0; color: #333; }
+        .cutter-circle.group-2 { background: #e0e0e0; color: #333; }
         .cutter-circle.group-3 { background: #808080; color: white; }
-        .cutter-circle.group-4 { background: #B0B0B0; color: white; }
-        
-        .cutter-chamfer { font-size: 6px; margin-top: 1px; color: #333; }
-        
+        .cutter-circle.group-4 { background: #a0a0a0; color: white; }
+        .cutter-circle.group-5 { background: #909090; color: white; }
+        .cutter-circle.group-6 { background: #707070; color: white; }
+        .cutter-circle.group-7 { background: #606060; color: white; }
+
+        .cutter-chamfer {
+            font-size: 4px;
+            color: #333;
+            height: 8px;
+            line-height: 8px;
+            white-space: nowrap;
+        }
+
+        /* ========== CUTTER LOCATIONS TAB STYLES ========== */
+        .loc-blade-section {
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .loc-blade-header {
+            background: #808080;
+            color: white;
+            padding: 5px 12px;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .loc-row-section {
+            border-bottom: 1px solid #eee;
+            padding: 6px 12px;
+        }
+        .loc-row-section:last-child { border-bottom: none; }
+        .loc-row-label {
+            font-weight: bold;
+            color: #555;
+            margin-bottom: 4px;
+            font-size: 11px;
+        }
+        .loc-data-row {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 2px;
+            margin-bottom: 2px;
+            font-family: monospace;
+        }
+        .loc-data-row.groups { font-size: 12px; }
+        .loc-data-row.positions { font-size: 8px; color: #666; }
+        .loc-data-row.symbols { font-size: 12px; font-weight: bold; }
+
+        .loc-item {
+            width: 24px;
+            min-width: 24px;
+            max-width: 24px;
+            text-align: center;
+            padding: 1px;
+        }
+        .loc-pos-label {
+            display: inline-block;
+            width: 24px;
+            min-width: 24px;
+            max-width: 24px;
+            text-align: center;
+            font-size: 7px;
+            font-weight: bold;
+            color: #555;
+            overflow: hidden;
+            text-overflow: clip;
+        }
+        .loc-symbol {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            line-height: 18px;
+            text-align: center;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 11px;
+        }
+        .loc-symbol.loc-C { background: #ffcdd2; color: #b71c1c; }
+        .loc-symbol.loc-N { background: #c8e6c9; color: #1b5e20; }
+        .loc-symbol.loc-S { background: #bbdefb; color: #0d47a1; }
+        .loc-symbol.loc-G { background: #fff9c4; color: #f57f17; }
+        .loc-symbol.loc-P { background: #e1bee7; color: #6a1b9a; }
+
+        /* ========== EDIT LAYOUT TAB STYLES ========== */
+        .edit-layout-container { display: flex; flex-direction: column; gap: 10px; }
+        .edit-toolbar { display: flex; gap: 10px; align-items: center; padding: 8px; background: #f5f5f5; border-radius: 6px; flex-wrap: wrap; }
+        .edit-toolbar .mode-toggle { display: flex; gap: 5px; }
+        .edit-toolbar .mode-btn { padding: 6px 12px; border: 2px solid #ccc; background: white; cursor: pointer; font-weight: bold; }
+        .edit-toolbar .mode-btn.active { background: #28a745; color: white; border-color: #28a745; }
+        .edit-toolbar .mode-btn:first-child { border-radius: 4px 0 0 4px; }
+        .edit-toolbar .mode-btn:last-child { border-radius: 0 4px 4px 0; }
+        .edit-toolbar .undo-redo-group { display: flex; gap: 3px; margin-left: 10px; }
+        .edit-toolbar .undo-btn, .edit-toolbar .redo-btn { padding: 5px 10px; font-size: 12px; border-radius: 4px; }
+        .edit-toolbar .undo-btn:disabled, .edit-toolbar .redo-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* ========== FULL PAGE TOOLBAR ========== */
+        .fullpage-toolbar { display: flex; gap: 15px; align-items: center; padding: 8px 12px; background: #f8f9fa; border-radius: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+        .fullpage-toolbar .view-toggle { display: flex; gap: 0; }
+        .fullpage-toolbar .view-btn { padding: 6px 14px; border: 2px solid #0062cc; background: white; cursor: pointer; font-weight: bold; color: #0062cc; }
+        .fullpage-toolbar .view-btn.active { background: #0062cc; color: white; }
+        .fullpage-toolbar .view-btn:first-child { border-radius: 4px 0 0 4px; }
+        .fullpage-toolbar .view-btn:last-child { border-radius: 0 4px 4px 0; border-left: none; }
+        .fullpage-toolbar .view-btn:hover:not(.active) { background: #e3f2fd; }
+        .view-change-indicator { font-size: 12px; padding: 5px 12px; background: #fff3e0; color: #e65100; border-radius: 12px; font-weight: 500; }
+        .view-change-indicator.no-changes { background: #e8f5e9; color: #2e7d32; }
+
+        .edit-validation { padding: 8px 12px; background: #e8f5e9; border-radius: 4px; font-size: 11px; display: flex; gap: 15px; flex-wrap: wrap; }
+        .edit-validation.has-errors { background: #ffebee; }
+        .validation-item { display: flex; align-items: center; gap: 4px; }
+        .validation-item.valid { color: #2e7d32; }
+        .validation-item.invalid { color: #c62828; font-weight: bold; }
+
+        .edit-layout-main { display: flex; gap: 15px; min-height: 650px; }
+        .edit-bom-panel { flex: 0 0 350px; background: #fafafa; border: 1px solid #ddd; border-radius: 6px; padding: 10px; max-height: 800px; overflow-y: auto; }
+        .edit-cl-panel { flex: 1; background: white; border: 1px solid #ddd; border-radius: 6px; padding: 10px; overflow: auto; max-height: 800px; }
+
+        /* BOM Item Selection */
+        .edit-bom-item { padding: 8px; margin-bottom: 6px; border: 2px solid #ddd; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+        .edit-bom-item:hover { border-color: #999; background: #f0f0f0; }
+        .edit-bom-item.selected { border-color: #1976d2; background: #e3f2fd; box-shadow: 0 0 5px rgba(25,118,210,0.3); }
+        .edit-bom-item.same-size-highlight { border-color: #4caf50; background: #e8f5e9; box-shadow: 0 0 3px rgba(76,175,80,0.3); }
+        .cl-mode-indicator { font-size: 11px; padding: 4px 10px; border-radius: 12px; margin-left: 15px; cursor: pointer; user-select: none; transition: all 0.2s; }
+        .cl-mode-indicator:hover { opacity: 0.8; transform: scale(1.02); }
+        .cl-mode-indicator.active { background: #c8e6c9; color: #2e7d32; border: 2px solid #4caf50; }
+        .cl-mode-indicator.inactive { background: #ffcdd2; color: #c62828; border: 2px solid #f44336; }
+
+        /* BOM Fold indicator */
+        .bom-fold-indicator { font-size: 10px; padding: 3px 8px; border-radius: 10px; cursor: pointer; user-select: none; transition: all 0.2s; }
+        .bom-fold-indicator:hover { opacity: 0.8; transform: scale(1.02); }
+        .bom-fold-indicator.active { background: #e3f2fd; color: #1565c0; border: 2px solid #2196f3; }
+        .bom-fold-indicator.inactive { background: #f5f5f5; color: #757575; border: 2px solid #bdbdbd; }
+
+        /* Folded BOM items (hidden when fold mode is on and size doesn't match selected) */
+        .edit-bom-item.folded-hidden { display: none !important; }
+
+        /* Unassigned cutters */
+        .edit-cutter.unassigned { opacity: 0.5; }
+        .edit-cutter.unassigned .cutter-circle { background: #9e9e9e !important; border: 2px dashed #616161; }
+        .edit-cutter.unassigned .cutter-type { color: #9e9e9e; font-style: italic; font-size: 8px; }
+        .bom-item-unassigned { background: #bdbdbd !important; }
+        .edit-bom-item.editing { border-color: #ff9800; background: #fff3e0; }
+        .edit-bom-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 8px; }
+        .edit-bom-index { font-size: 18px; font-weight: bold; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; flex-shrink: 0; }
+        .edit-bom-mat { font-size: 11px; font-weight: bold; color: #333; flex: 1; }
+        .edit-bom-size-badge { font-size: 10px; font-weight: bold; background: #607d8b; color: white; padding: 2px 6px; border-radius: 10px; }
+        .edit-bom-details { display: flex; gap: 8px; font-size: 10px; color: #666; flex-wrap: wrap; }
+        .edit-bom-qty { font-weight: bold; padding: 2px 6px; background: #e0e0e0; border-radius: 3px; }
+        .edit-bom-actions { margin-top: 6px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+        .edit-bom-actions select { font-size: 10px; padding: 3px 6px; border: 1px solid #ccc; border-radius: 3px; }
+        .edit-bom-actions button { font-size: 10px; padding: 3px 8px; border: 1px solid #ccc; border-radius: 3px; cursor: pointer; }
+
+        /* Fill Options Panel */
+        .fill-options-panel {
+            position: absolute; top: 100%; left: 0; background: white; border: 1px solid #ccc;
+            border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); padding: 10px;
+            min-width: 280px; z-index: 1000; display: none;
+        }
+        .fill-options-panel.show { display: block; }
+        .fill-options-panel h4 { margin: 0 0 8px 0; font-size: 12px; color: #333; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .fill-options-group { margin-bottom: 10px; }
+        .fill-options-group-label { font-size: 10px; color: #666; font-weight: bold; margin-bottom: 4px; }
+        .fill-options-row { display: flex; flex-wrap: wrap; gap: 4px; }
+        .fill-checkbox-label {
+            display: flex; align-items: center; gap: 4px; font-size: 10px; padding: 3px 8px;
+            background: #f5f5f5; border-radius: 3px; cursor: pointer; transition: all 0.15s;
+        }
+        .fill-checkbox-label:hover { background: #e0e0e0; }
+        .fill-checkbox-label input { margin: 0; }
+        .fill-checkbox-label.checked { background: #bbdefb; }
+        .fill-apply-btn {
+            width: 100%; margin-top: 10px; padding: 6px 12px; background: #4CAF50; color: white;
+            border: none; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer;
+        }
+        .fill-apply-btn:hover { background: #388E3C; }
+        .fill-apply-btn:disabled { background: #ccc; cursor: not-allowed; }
+
+        /* Interactive Cutter Circles */
+        .edit-cutter { cursor: pointer; transition: all 0.15s; position: relative; }
+        .edit-cutter:hover { transform: scale(1.1); z-index: 10; }
+        .edit-cutter.assigned { }
+        .edit-cutter.available { opacity: 0.6; }
+        .edit-cutter.available:hover { opacity: 1; }
+        .edit-cutter.invalid-size { opacity: 0.3; cursor: not-allowed; }
+        .edit-cutter.highlight { animation: pulse 0.5s ease-in-out infinite alternate; }
+        @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.15); } }
+
+        /* Cutter Options Dropdown */
+        .cutter-options { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); background: white; border: 1px solid #333; border-radius: 4px; box-shadow: 0 3px 10px rgba(0,0,0,0.2); z-index: 100; min-width: 120px; font-size: 10px; }
+        .cutter-options.hidden { display: none; }
+        .cutter-option { padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+        .cutter-option:hover { background: #e3f2fd; }
+        .cutter-option.selected { background: #1976d2; color: white; }
+        .cutter-option-header { padding: 4px 10px; background: #f5f5f5; font-weight: bold; border-bottom: 1px solid #ddd; }
+
+        /* Color coding for BOM items (up to 9 items) */
+        .bom-color-1 { background: #e53935; } /* Red */
+        .bom-color-2 { background: #1e88e5; } /* Blue */
+        .bom-color-3 { background: #43a047; } /* Green */
+        .bom-color-4 { background: #fb8c00; } /* Orange */
+        .bom-color-5 { background: #8e24aa; } /* Purple */
+        .bom-color-6 { background: #00acc1; } /* Cyan */
+        .bom-color-7 { background: #d81b60; } /* Pink */
+        .bom-color-8 { background: #6d4c41; } /* Brown */
+        .bom-color-9 { background: #546e7a; } /* Blue Grey */
+
+        .cutter-circle.bom-item-1 { background: #e53935 !important; }
+        .cutter-circle.bom-item-2 { background: #1e88e5 !important; }
+        .cutter-circle.bom-item-3 { background: #43a047 !important; }
+        .cutter-circle.bom-item-4 { background: #fb8c00 !important; }
+        .cutter-circle.bom-item-5 { background: #8e24aa !important; }
+        .cutter-circle.bom-item-6 { background: #00acc1 !important; }
+        .cutter-circle.bom-item-7 { background: #d81b60 !important; }
+        .cutter-circle.bom-item-8 { background: #6d4c41 !important; }
+        .cutter-circle.bom-item-9 { background: #546e7a !important; }
+
+        /* Position indicator colors removed - using separators instead */
+
+        /* Review mode hides edit controls */
+        .review-mode .edit-bom-actions { display: none; }
+        .review-mode .edit-cutter { cursor: default; }
+        .review-mode .edit-cutter:hover { transform: none; }
+
+        /* MAT Input Dialog */
+        .mat-dialog { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .mat-dialog.hidden { display: none; }
+        .mat-dialog-box { background: white; padding: 20px; border-radius: 8px; min-width: 350px; }
+        .mat-dialog-title { font-size: 16px; font-weight: bold; margin-bottom: 15px; }
+        .mat-dialog-input { width: 100%; padding: 10px; font-size: 14px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 15px; }
+        .mat-dialog-buttons { display: flex; gap: 10px; justify-content: flex-end; }
+
         /* Editor specific */
         .blade-toolbar { background: #e0e0e0; padding: 5px; border-bottom: 1px solid #333; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
         .blade-toolbar select, .blade-toolbar input { padding: 3px; font-size: 10px; }
-        
-        .pos-group.editable { cursor: pointer; padding: 3px; border-radius: 4px; }
-        .pos-group.editable:hover { background: #fffde7; }
+
+        .cutter:hover { background: #fffde7; border-radius: 4px; }
         
         .action-bar { display: flex; gap: 10px; margin-top: 15px; padding-top: 15px; border-top: 1px solid #ddd; }
         
@@ -183,6 +530,45 @@
         .modal-box { background: white; padding: 20px; border-radius: 8px; max-width: 450px; width: 90%; }
         .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
         .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; }
+
+        /* MAT Selection Table Dialog with Tabulator */
+        .mat-table-dialog { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 1100; }
+        .mat-table-dialog.hidden { display: none; }
+        .mat-table-box { background: white; padding: 0; border-radius: 12px; max-width: 900px; width: 95%; max-height: 85vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.3); overflow: hidden; }
+        .mat-table-header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; background: linear-gradient(135deg, #1565c0 0%, #1976d2 50%, #42a5f5 100%); color: white; }
+        .mat-table-header-left { display: flex; align-items: center; gap: 12px; }
+        .mat-table-title { font-size: 18px; font-weight: 600; letter-spacing: 0.5px; }
+        .mat-table-subtitle { font-size: 11px; opacity: 0.9; }
+        .mat-size-locked { background: rgba(255,255,255,0.2); color: white; font-size: 11px; padding: 4px 10px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.3); }
+        .mat-size-unlock-btn { background: rgba(255,255,255,0.25); color: white; border: 1px solid rgba(255,255,255,0.4); padding: 4px 10px; border-radius: 15px; cursor: pointer; font-size: 10px; transition: all 0.2s; }
+        .mat-size-unlock-btn:hover { background: rgba(255,255,255,0.35); }
+        .mat-table-close-btn { background: rgba(255,255,255,0.2); border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 18px; cursor: pointer; color: white; transition: all 0.2s; display: flex; align-items: center; justify-content: center; }
+        .mat-table-close-btn:hover { background: rgba(255,255,255,0.35); transform: scale(1.1); }
+        .mat-table-container { flex: 1; min-height: 350px; overflow: hidden; padding: 15px 20px; }
+        .mat-table-footer { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: #f5f5f5; border-top: 1px solid #e0e0e0; }
+        .mat-table-info { font-size: 12px; color: #666; display: flex; align-items: center; gap: 10px; }
+        .mat-table-info-count { background: #e3f2fd; padding: 3px 8px; border-radius: 10px; color: #1565c0; font-weight: 500; }
+        .mat-table-info-selected { color: #2e7d32; font-weight: 500; }
+        .mat-table-buttons { display: flex; gap: 10px; }
+        .mat-table-buttons .btn { padding: 8px 20px; border-radius: 6px; font-weight: 500; transition: all 0.2s; }
+        .mat-table-buttons .btn-gray { background: #e0e0e0; color: #424242; border: none; }
+        .mat-table-buttons .btn-gray:hover { background: #bdbdbd; }
+        .mat-table-buttons .btn-green { background: #4caf50; color: white; border: none; transition: all 0.2s; }
+        .mat-table-buttons .btn-green:hover:not(:disabled) { background: #43a047; transform: translateY(-1px); }
+        .mat-table-buttons .btn-green:disabled { background: #9e9e9e !important; color: #e0e0e0; cursor: not-allowed; opacity: 0.7; }
+        /* Tabulator theme overrides */
+        #matTabulatorTable { border-radius: 8px; overflow: hidden; border: 1px solid #e0e0e0; }
+        #matTabulatorTable .tabulator-header { background: linear-gradient(180deg, #37474f 0%, #263238 100%); border-bottom: 2px solid #1976d2; }
+        #matTabulatorTable .tabulator-col { border-right: 1px solid rgba(255,255,255,0.1); }
+        #matTabulatorTable .tabulator-col-title { color: white; font-weight: 600; font-size: 12px; padding: 10px 5px; }
+        #matTabulatorTable .tabulator-header-filter { padding: 5px; }
+        #matTabulatorTable .tabulator-header-filter input,
+        #matTabulatorTable .tabulator-header-filter select { font-size: 11px; padding: 4px 6px; border-radius: 4px; border: 1px solid #90a4ae; width: 100%; box-sizing: border-box; }
+        #matTabulatorTable .tabulator-header-filter select { cursor: pointer; background: white; }
+        #matTabulatorTable .tabulator-row { border-bottom: 1px solid #f0f0f0; }
+        #matTabulatorTable .tabulator-row.tabulator-selected { background: #c8e6c9 !important; border-left: 4px solid #4caf50; }
+        #matTabulatorTable .tabulator-row:hover { background: #e3f2fd; cursor: pointer; }
+        #matTabulatorTable .tabulator-cell { padding: 10px 8px; font-size: 12px; }
     </style>
 </head>
 <body>
@@ -211,17 +597,88 @@
             
             <div class="tabs">
                 <div class="tab active" data-tab="fullpage">Full Page</div>
+                <div class="tab" data-tab="editlayout" style="background:#28a745; color:white;">Edit Layout</div>
                 <div class="tab" data-tab="header">Header</div>
                 <div class="tab" data-tab="bom">BOM Table</div>
                 <div class="tab" data-tab="blades">Blade Editor</div>
+                <div class="tab" data-tab="locations">Cutter Locations</div>
                 <div class="tab" data-tab="raw">Raw Text</div>
             </div>
             
             <!-- Full Page Tab -->
             <div class="tab-content active" id="tab-fullpage">
+                <div class="fullpage-toolbar">
+                    <div class="view-toggle">
+                        <button class="view-btn active" data-view="original" onclick="setFullPageView('original')">Original BOM</button>
+                        <button class="view-btn" data-view="modified" onclick="setFullPageView('modified')">Modified BOM</button>
+                    </div>
+                    <span id="viewChangeIndicator" class="view-change-indicator" style="display:none;">
+                        Changes from original: <strong id="viewChangeCount">0</strong> modifications
+                    </span>
+                </div>
                 <div class="doc-preview" id="docPreview"></div>
             </div>
-            
+
+            <!-- Edit Layout Tab -->
+            <div class="tab-content" id="tab-editlayout">
+                <div class="edit-layout-container" id="editLayoutContainer">
+                    <!-- Toolbar -->
+                    <div class="edit-toolbar">
+                        <div class="mode-toggle">
+                            <button class="mode-btn active" onclick="setEditMode('edit')">Edit Mode</button>
+                            <button class="mode-btn" onclick="setEditMode('review')">Review Mode</button>
+                        </div>
+                        <div class="undo-redo-group">
+                            <button class="btn btn-sm undo-btn" onclick="undoEdit()" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+                            <button class="btn btn-sm redo-btn" onclick="redoEdit()" title="Redo (Ctrl+Y)" disabled>↷ Redo</button>
+                        </div>
+                        <span id="clDrivenModeIndicator" class="cl-mode-indicator" onclick="toggleClDrivenMode()" title="Click to toggle CL-Driven mode">
+                            CL-Driven: <strong id="clDrivenModeStatus">OFF</strong>
+                        </span>
+                        <div style="flex:1;"></div>
+                        <button class="btn btn-green" onclick="showMatDialog()">Set New MAT ID</button>
+                        <span style="font-size:11px; color:#666;">New MAT: <strong id="newMatDisplay">Not set</strong></span>
+                    </div>
+
+                    <!-- Validation Summary -->
+                    <div class="edit-validation" id="editValidation">
+                        <span style="font-weight:bold;">Validation:</span>
+                        <div id="editValidationItems"></div>
+                    </div>
+
+                    <!-- Main Layout: BOM Panel + CL Panel -->
+                    <div class="edit-layout-main">
+                        <!-- BOM Panel (Left) -->
+                        <div class="edit-bom-panel">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                                <h4 style="font-size:12px; color:#333; margin:0;">BOM Items - Click to Select</h4>
+                                <span id="bomFoldIndicator" class="bom-fold-indicator" onclick="toggleBomFold()" title="Click to toggle - Show only same-size BOM items when one is selected">
+                                    Fold: <strong id="bomFoldStatus">OFF</strong>
+                                </span>
+                            </div>
+                            <div id="editBomList"></div>
+                            <div style="margin-top:10px; padding-top:10px; border-top:1px solid #ddd;">
+                                <button class="btn btn-sm" onclick="addNewBomItem()">+ Add New Item</button>
+                            </div>
+                        </div>
+
+                        <!-- CL Panel (Right) -->
+                        <div class="edit-cl-panel">
+                            <h4 style="margin-bottom:10px; font-size:12px; color:#333;">Cutter Layout - Click to Assign</h4>
+                            <p style="font-size:10px; color:#666; margin-bottom:10px;">
+                                <strong>Legend:</strong>
+                                <span style="display:inline-block; width:12px; height:12px; background:#ef9a9a; margin:0 2px;"></span>CONE
+                                <span style="display:inline-block; width:12px; height:12px; background:#a5d6a7; margin:0 2px;"></span>NOSE
+                                <span style="display:inline-block; width:12px; height:12px; background:#90caf9; margin:0 2px;"></span>SHOULDER
+                                <span style="display:inline-block; width:12px; height:12px; background:#fff59d; margin:0 2px;"></span>GAUGE
+                                <span style="display:inline-block; width:12px; height:12px; background:#ce93d8; margin:0 2px;"></span>PAD
+                            </p>
+                            <div id="editClContent"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Header Tab -->
             <div class="tab-content" id="tab-header">
                 <h3 style="margin-bottom:15px;">Document Header</h3>
@@ -275,7 +732,21 @@
                 </div>
                 <div id="bladesEditor"></div>
             </div>
-            
+
+            <!-- Cutter Locations Tab -->
+            <div class="tab-content" id="tab-locations">
+                <h3 style="margin-bottom:8px; font-size:14px;">Cutter Locations Summary</h3>
+                <p style="margin-bottom:8px; font-size:10px; color:#666;">
+                    <strong>Legend:</strong>
+                    <span class="loc-symbol loc-C">C</span>=CONE
+                    <span class="loc-symbol loc-N">N</span>=NOSE
+                    <span class="loc-symbol loc-S">S</span>=SHOULDER
+                    <span class="loc-symbol loc-G">G</span>=GAUGE
+                    <span class="loc-symbol loc-P">P</span>=PAD
+                </p>
+                <div id="locationsContent"></div>
+            </div>
+
             <!-- Raw Text Tab -->
             <div class="tab-content" id="tab-raw">
                 <h3 style="margin-bottom:15px;">Raw Extracted Text</h3>
@@ -285,8 +756,12 @@
                 </div>
             </div>
             
+            <!-- Validation Messages -->
+            <div id="validationMessages" class="hidden" style="margin-top:15px; padding:10px; background:#f8f9fa; border-radius:4px; border-left:4px solid #17a2b8;"></div>
+
             <div class="action-bar">
                 <button class="btn btn-green" onclick="generatePDF()">📄 Generate PDF</button>
+                <button class="btn" style="background:#0062cc;" onclick="generatePPT()">📊 Generate PPT</button>
                 <button class="btn btn-gray" onclick="exportJSON()">💾 Export JSON</button>
                 <button class="btn btn-gray" onclick="resetApp()">🔄 New Upload</button>
             </div>
@@ -342,9 +817,303 @@
         </div>
     </div>
 
+    <!-- MAT Number Dialog -->
+    <div class="mat-dialog hidden" id="matDialog">
+        <div class="mat-dialog-box">
+            <div class="mat-dialog-title">Set New MAT Identifier</div>
+            <p style="font-size:11px; color:#666; margin-bottom:10px;">
+                Enter a suffix for the modified file (e.g., M, M1, M2, or custom text).<br>
+                Original: <strong id="matDialogOriginal"></strong>
+            </p>
+            <input type="text" class="mat-dialog-input" id="matDialogInput" placeholder="e.g., M1">
+            <div style="margin-bottom:10px;">
+                <label style="font-size:11px; display:flex; align-items:center; gap:5px;">
+                    <input type="checkbox" id="matDialogAddSN"> Also set Serial Number:
+                    <input type="text" id="matDialogSN" style="width:100px; padding:4px;" placeholder="SN">
+                </label>
+            </div>
+            <div class="mat-dialog-buttons">
+                <button class="btn btn-gray" onclick="closeMatDialog()">Cancel</button>
+                <button class="btn btn-green" onclick="saveMatDialog()">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Split Item Dialog -->
+    <div class="mat-dialog hidden" id="splitDialog">
+        <div class="mat-dialog-box">
+            <div class="mat-dialog-title">Quantity Changed</div>
+            <p style="font-size:11px; color:#666; margin-bottom:10px;" id="splitDialogMsg"></p>
+            <div class="mat-dialog-buttons">
+                <button class="btn btn-gray" onclick="closeSplitDialog(false)">No, Just Reduce</button>
+                <button class="btn btn-green" onclick="closeSplitDialog(true)">Yes, Add New Item</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAT Selection Table Dialog with Tabulator -->
+    <div class="mat-table-dialog hidden" id="matTableDialog">
+        <div class="mat-table-box">
+            <div class="mat-table-header">
+                <div class="mat-table-header-left">
+                    <div>
+                        <div class="mat-table-title">Select Cutter MAT</div>
+                        <div class="mat-table-subtitle" id="matTableBomInfo">Updating BOM Item #1</div>
+                    </div>
+                    <span class="mat-size-locked" id="matTableSizeInfo">Size: 16mm</span>
+                    <button class="mat-size-unlock-btn" id="matTableUnlockBtn" onclick="toggleMatSizeLock()">🔓 Unlock</button>
+                </div>
+                <button class="mat-table-close-btn" onclick="closeMatTableDialog()">&times;</button>
+            </div>
+            <div class="mat-table-container">
+                <div id="matTabulatorTable"></div>
+            </div>
+            <div class="mat-table-footer">
+                <div class="mat-table-info">
+                    <span class="mat-table-info-count" id="matTableCount">0 items</span>
+                    <span class="mat-table-info-selected" id="matTableSelected">Click a row to select</span>
+                    <button onclick="clearMatFilters()" style="background:#ff5252;color:white;border:none;padding:5px 12px;border-radius:15px;cursor:pointer;font-size:11px;font-weight:500;">⟲ Clear Filters</button>
+                </div>
+                <div class="mat-table-buttons">
+                    <button class="btn btn-gray" onclick="closeMatTableDialog()">Cancel</button>
+                    <button class="btn btn-green" id="matTableApplyBtn" onclick="applyMatTableSelection()" disabled>✓ Apply Selected</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         let currentData = null;
-        
+        let originalData = null; // Store original data for comparison/export
+        let fullPageView = 'original'; // 'original' or 'modified'
+
+        // ========== EDIT LAYOUT STATE ==========
+        let editState = {
+            mode: 'edit', // 'edit' or 'review'
+            selectedBomIndex: null,
+            newMatSuffix: '',
+            newSerialNumber: '',
+            splitCallback: null,
+            clDrivenMode: false, // When true, CL clicks update BOM quantities
+            originalSizeTotals: {}, // Tracks original total qty per size (e.g., {'16': 24, '13': 18})
+            bomFolded: false, // When true, only show BOM items with same size as selected
+            matIdExplicitlySet: false // Tracks if user explicitly set a new MAT ID
+        };
+
+        // Calculate original totals per size from BOM
+        function calculateOriginalSizeTotals() {
+            if (!originalData || !originalData.summary) return;
+            editState.originalSizeTotals = {};
+            originalData.summary.forEach(item => {
+                const size = normalizeSize(item.size);
+                if (!editState.originalSizeTotals[size]) {
+                    editState.originalSizeTotals[size] = 0;
+                }
+                editState.originalSizeTotals[size] += item.count;
+            });
+            console.log('Original size totals:', editState.originalSizeTotals);
+        }
+
+        // Get current total for a size across all BOM items
+        function getCurrentBomTotalForSize(size) {
+            if (!currentData || !currentData.summary) return 0;
+            const normalizedSize = normalizeSize(size);
+            return currentData.summary
+                .filter(item => normalizeSize(item.size) === normalizedSize)
+                .reduce((sum, item) => sum + item.count, 0);
+        }
+
+        // Get CL count for a size
+        function getCLTotalForSize(size) {
+            if (!currentData || !currentData.blades) return 0;
+            const normalizedSize = normalizeSize(size);
+            let count = 0;
+            currentData.blades.forEach(blade => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    if (blade[rowKey]) {
+                        Object.values(blade[rowKey]).forEach(cells => {
+                            cells.forEach(cell => {
+                                const cellBomItem = currentData.summary.find(b => b.index === cell.group);
+                                if (cellBomItem && normalizeSize(cellBomItem.size) === normalizedSize) {
+                                    count++;
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+            return count;
+        }
+
+        // ========== UNDO/REDO HISTORY ==========
+        const MAX_HISTORY = 50;
+        let undoStack = [];
+        let redoStack = [];
+
+        function saveToHistory() {
+            if (!currentData) return;
+            // Deep clone current state
+            const snapshot = JSON.parse(JSON.stringify({
+                summary: currentData.summary,
+                blades: currentData.blades
+            }));
+            undoStack.push(snapshot);
+            if (undoStack.length > MAX_HISTORY) {
+                undoStack.shift(); // Remove oldest
+            }
+            redoStack = []; // Clear redo stack on new action
+            updateUndoRedoButtons();
+        }
+
+        function undoEdit() {
+            if (undoStack.length === 0) return;
+            // Save current state to redo stack
+            const currentSnapshot = JSON.parse(JSON.stringify({
+                summary: currentData.summary,
+                blades: currentData.blades
+            }));
+            redoStack.push(currentSnapshot);
+
+            // Restore previous state
+            const prevState = undoStack.pop();
+            currentData.summary = prevState.summary;
+            currentData.blades = prevState.blades;
+
+            updateUndoRedoButtons();
+            renderEditLayout();
+            renderBomTable();
+            renderFullPage();
+            updateStats();
+        }
+
+        function redoEdit() {
+            if (redoStack.length === 0) return;
+            // Save current state to undo stack
+            const currentSnapshot = JSON.parse(JSON.stringify({
+                summary: currentData.summary,
+                blades: currentData.blades
+            }));
+            undoStack.push(currentSnapshot);
+
+            // Restore next state
+            const nextState = redoStack.pop();
+            currentData.summary = nextState.summary;
+            currentData.blades = nextState.blades;
+
+            updateUndoRedoButtons();
+            renderEditLayout();
+            renderBomTable();
+            renderFullPage();
+            updateStats();
+        }
+
+        function updateUndoRedoButtons() {
+            const undoBtn = document.querySelector('.undo-btn');
+            const redoBtn = document.querySelector('.redo-btn');
+            if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+            if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+        }
+
+        // Keyboard shortcuts for undo/redo
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                undoEdit();
+            } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+                e.preventDefault();
+                redoEdit();
+            }
+        });
+
+        // Color palette for BOM items
+        const BOM_COLORS = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#00acc1', '#d81b60', '#6d4c41', '#546e7a'];
+
+        // Position symbols
+        const POS_SYMBOLS = { 'CONE': 'C', 'NOSE': 'N', 'SHOULDER': 'S', 'GAUGE': 'G', 'PAD': 'P' };
+        const POS_COLORS = { 'CONE': '#ef9a9a', 'NOSE': '#a5d6a7', 'SHOULDER': '#90caf9', 'GAUGE': '#fff59d', 'PAD': '#ce93d8' };
+
+        // Real Cutter MATs Database (Halliburton cutters) with inventory quantities
+        const TEST_CUTTER_MATS = [
+            // 16mm cutters - 1613 size code
+            { mat: '2002126', size: '1613', type: 'CT186', chamfer: 'U-60', family: 'S - Super Premium - WH', qty: 150 },
+            { mat: '1291852', size: '1613', type: 'CT186R', chamfer: 'U', family: 'S - Super Premium - PLW WH', qty: 85 },
+            { mat: '1291870', size: '1613', type: 'CT186', chamfer: '18-60', family: 'S - Super Premium - WH', qty: 200 },
+            { mat: '2024666', size: '1613', type: 'CT186R', chamfer: 'U', family: 'S - Super Premium - PLW WH', qty: 0 },
+            { mat: '1270606', size: '1613', type: 'CT200NL', chamfer: '18-30', family: 'S - Synthetic - RS PLW', qty: 120 },
+            // 16mm cutters - 1608 size code
+            { mat: '1193703', size: '1608', type: 'CT200', chamfer: '18-60', family: 'Premium Synthetic - RS', qty: 75 },
+            { mat: '1149117', size: '1608', type: 'CT400', chamfer: '18-60', family: 'S - Super Premium - WH', qty: 45 },
+            { mat: '1249128', size: '1608', type: 'CT200NL', chamfer: '18-60', family: 'S - Synthetic - RS PLW', qty: 180 },
+            { mat: '1146345', size: '1608', type: 'CT418', chamfer: '18C-60', family: 'S - Super Premium - WH', qty: 95 },
+            // 16mm cutters - 16 generic size code
+            { mat: '1193706', size: '16', type: 'CT200', chamfer: '18-60', family: 'Premium Synthetic - RS', qty: 60 },
+            { mat: '1149118', size: '16', type: 'CT400', chamfer: 'U-60', family: 'S - Super Premium - WH', qty: 35 },
+            // 13mm cutters - 1313 size code
+            { mat: '2008253', size: '1313', type: 'CT187', chamfer: 'U', family: 'S - Super Premium - ABS', qty: 60 },
+            { mat: '2008254', size: '1313', type: 'CT186', chamfer: 'U', family: 'S - Super Premium - ABS', qty: 110 },
+            { mat: '1146346', size: '1313', type: 'CT418', chamfer: '18C-60', family: 'S - Super Premium - WH', qty: 200 },
+            { mat: '1249127', size: '1313', type: 'CT200NL', chamfer: '18-60', family: 'S - Synthetic - RS PLW', qty: 145 },
+            { mat: '1146419', size: '1313', type: 'CT400', chamfer: '18-60', family: 'S - Super Premium - WH', qty: 0 },
+            // 13mm cutters - 1308 size code
+            { mat: '1291871', size: '1308', type: 'CT186', chamfer: '18-60', family: 'S - Super Premium - WH', qty: 175 },
+            { mat: '1193704', size: '1308', type: 'CT200', chamfer: '18-60', family: 'Premium Synthetic - RS', qty: 90 },
+            { mat: '871781', size: '1308', type: 'CT200NL', chamfer: '18C-60', family: 'S - Synthetic - RS PLW', qty: 130 },
+            { mat: '2001155', size: '1308', type: 'CT179T', chamfer: 'U-60', family: 'Super Premium - WH', qty: 55 },
+            // 13mm cutters - 13 generic size code
+            { mat: '1224949', size: '13', type: 'CT186R', chamfer: 'U', family: 'S - Super Premium - PLW WH', qty: 70 },
+            { mat: '2002127', size: '13', type: 'CT186', chamfer: 'U-60', family: 'S - Super Premium - WH', qty: 160 },
+            { mat: '1155908', size: '13', type: 'CT200', chamfer: '18-60', family: 'Premium Synthetic - RS', qty: 0 },
+            // 19mm cutters - 1913 size code
+            { mat: '1156497', size: '1913', type: 'CT200', chamfer: '18-60', family: 'Premium Synthetic - RS', qty: 80 },
+            { mat: '1270607', size: '1913', type: 'CT200NL', chamfer: '18-30', family: 'S - Synthetic - RS PLW', qty: 65 },
+            { mat: '1249129', size: '1913', type: 'CT200NL', chamfer: '18-60', family: 'S - Synthetic - RS PLW', qty: 140 },
+            // 19mm cutters - 1908 size code
+            { mat: '1193705', size: '1908', type: 'CT200', chamfer: '18-60', family: 'Premium Synthetic - RS', qty: 50 },
+            { mat: '1291872', size: '1908', type: 'CT186', chamfer: '18-60', family: 'S - Super Premium - WH', qty: 190 },
+            { mat: '2002128', size: '1908', type: 'CT186', chamfer: 'U-60', family: 'S - Super Premium - WH', qty: 100 },
+            { mat: '1146347', size: '1908', type: 'CT418', chamfer: '18C-60', family: 'S - Super Premium - WH', qty: 75 },
+            // 12mm cutters - 1218 size code
+            { mat: '1197003', size: '1218', type: 'CT187', chamfer: 'U', family: 'S - Super Premium - ABS', qty: 40 },
+            { mat: '1197004', size: '1218', type: 'CT186', chamfer: 'U', family: 'S - Super Premium - ABS', qty: 85 },
+            { mat: '1249126', size: '1218', type: 'CT200NL', chamfer: '18-60', family: 'S - Synthetic - RS PLW', qty: 115 },
+            { mat: '1193702', size: '1218', type: 'CT200', chamfer: '18-60', family: 'Premium Synthetic - RS', qty: 95 },
+            // 8mm cutters - 0808 size code
+            { mat: '649901', size: '0808', type: 'WC-MAT400', chamfer: 'NA', family: 'Wear Cutter', qty: 300 },
+            { mat: '649902', size: '0808', type: 'WC-MAT401', chamfer: 'NA', family: 'Wear Cutter', qty: 250 },
+            // 8mm cutters - 08 generic size code
+            { mat: '649903', size: '08', type: 'WC-MAT400', chamfer: 'NA', family: 'Wear Cutter', qty: 180 },
+        ];
+
+        // Normalize size codes: "1613" -> "16", "1613MM" -> "16", "16mm" -> "16", "13" -> "13", etc.
+        function normalizeSize(size) {
+            if (!size) return '';
+            let s = String(size).trim();
+
+            // Remove MM/mm suffix first (handles "1613MM", "16MM", "16mm")
+            s = s.replace(/mm$/i, '');
+
+            // If 4 digits (like 1613, 1313), take first 2
+            if (/^\d{4}$/.test(s)) {
+                return s.substring(0, 2);
+            }
+            // If 1-2 digits, return as-is
+            if (/^\d{1,2}$/.test(s)) {
+                return s;
+            }
+            // Fallback: return cleaned value
+            return s;
+        }
+
+        // Blade fill order: B1, then last to second (B5, B4, B3, B2 for 5 blades)
+        function getBladeOrder(bladeCount) {
+            if (bladeCount <= 1) return [0];
+            const order = [0]; // B1 first
+            for (let i = bladeCount - 1; i >= 1; i--) {
+                order.push(i);
+            }
+            return order;
+        }
+
         // Cutter catalog with GROUP info
         const cutterCatalog = {
             '1146346': { size: '1313', chamfer: '18C-60', type: 'CT418', group: 1 },
@@ -371,6 +1140,8 @@
                 tab.classList.add('active');
                 document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
                 if (tab.dataset.tab === 'fullpage') renderFullPage();
+                if (tab.dataset.tab === 'editlayout') renderEditLayout();
+                if (tab.dataset.tab === 'locations') renderLocations();
             });
         });
         
@@ -386,56 +1157,100 @@
             const formData = new FormData();
             formData.append('file', file);
             document.getElementById('uploadSection').classList.add('hidden');
-            
+
             fetch('/upload', { method: 'POST', body: formData })
-            .then(r => r.json())
+            .then(r => {
+                console.log('Server response status:', r.status);
+                return r.json();
+            })
             .then(data => {
+                console.log('Server response:', data);
                 if (data.success) {
-                    currentData = data.data;
-                    // Convert old qty format to new group format
-                    convertToGroupFormat();
-                    loadData();
-                    document.getElementById('dataSection').classList.add('active');
+                    try {
+                        console.log('Step 1: Setting currentData');
+                        currentData = data.data;
+
+                        console.log('Step 2: calculateOriginalSizeTotals');
+                        calculateOriginalSizeTotals();
+
+                        console.log('Step 3: convertToGroupFormat');
+                        convertToGroupFormat();
+
+                        console.log('Step 4: Cloning to originalData (AFTER normalization)');
+                        originalData = JSON.parse(JSON.stringify(currentData));
+
+                        console.log('Step 5: Setting fullPageView');
+                        fullPageView = 'original';
+
+                        console.log('Step 6: updateClDrivenModeIndicator');
+                        updateClDrivenModeIndicator();
+
+                        console.log('Step 7: loadData');
+                        loadData();
+
+                        console.log('Step 8: Showing data section');
+                        document.getElementById('dataSection').classList.add('active');
+
+                        console.log('Upload and processing complete!');
+                    } catch (err) {
+                        console.error('Processing error at step:', err);
+                        alert('Error processing data: ' + err.message + '\nCheck console for details.');
+                        document.getElementById('uploadSection').classList.remove('hidden');
+                    }
                 } else {
                     alert('Error: ' + data.error);
                     document.getElementById('uploadSection').classList.remove('hidden');
                 }
+            })
+            .catch(err => {
+                console.error('Upload/fetch error:', err);
+                alert('Error uploading file: ' + err.message);
+                document.getElementById('uploadSection').classList.remove('hidden');
             });
         }
         
         function convertToGroupFormat() {
-            // Convert from qty-based to group-based format
-            // Each cell becomes: { type, group, chamfer }
-            // group = the number shown in circle (based on cutter type)
+            // The backend already sends data in the correct format with group numbers
+            // Just ensure each cell has the required properties
+            // IMPORTANT: Store originalSize and originalGroup on each cell so fill works even when unassigned
             if (!currentData.blades) return;
-            
+
             currentData.blades.forEach(blade => {
-                ['r1', 'r2'].forEach(rowKey => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
                     if (blade[rowKey]) {
                         Object.keys(blade[rowKey]).forEach(pos => {
-                            const oldCells = blade[rowKey][pos];
-                            const newCells = [];
-                            
-                            oldCells.forEach(cell => {
-                                // Get group from type
-                                const group = typeToGroup[cell.type] || 1;
-                                // qty tells us how many cutters of this type
-                                // Each one becomes a separate cell
-                                const count = cell.qty || 1;
-                                for (let i = 0; i < count; i++) {
-                                    newCells.push({
-                                        type: cell.type,
-                                        group: group,
-                                        chamfer: cell.chamfer || ''
-                                    });
+                            const cells = blade[rowKey][pos];
+                            // Ensure each cell has required properties
+                            cells.forEach(cell => {
+                                // Use the group from PDF extraction (don't override!)
+                                if (!cell.group) cell.group = 1;
+                                if (!cell.chamfer) cell.chamfer = '';
+
+                                // Store original group (BOM index) - this never changes
+                                // Used for "fill original locations" feature
+                                if (cell.originalGroup === undefined) {
+                                    cell.originalGroup = cell.group;
+                                }
+
+                                // Store original size based on initial BOM group
+                                // This allows fill to work even when cell becomes unassigned
+                                if (!cell.originalSize) {
+                                    const bomItem = currentData.summary.find(b => b.index === cell.group);
+                                    if (bomItem) {
+                                        cell.originalSize = normalizeSize(bomItem.size);
+                                    }
                                 }
                             });
-                            
-                            blade[rowKey][pos] = newCells;
                         });
                     }
                 });
             });
+        }
+
+        function hasRowData(rowData) {
+            // Check if a row has any cells
+            if (!rowData) return false;
+            return Object.values(rowData).some(cells => cells && cells.length > 0);
         }
         
         function loadData() {
@@ -445,14 +1260,39 @@
             document.getElementById('dateCreated').value = d.header.date_created || '';
             document.getElementById('revisionLevel').value = d.header.revision_level || '';
             document.getElementById('softwareVersion').value = d.header.software_version || '';
+            // Use extracted groups from PDF
             document.getElementById('groups').value = (d.groups || [1,3,4]).join(', ');
-            
+            console.log('Extracted groups:', d.groups, 'Has legend:', d.has_group_legend);
+
             renderBomTable();
             renderBladesEditor();
             renderRawText();
             updateStats();
             populateMatSelect();
             renderFullPage();
+            renderValidation();
+        }
+
+        function renderValidation() {
+            const validation = currentData.validation || {};
+            const container = document.getElementById('validationMessages');
+
+            if (!validation.messages || validation.messages.length === 0) {
+                container.classList.add('hidden');
+                return;
+            }
+
+            let html = '<strong>Validation:</strong><br>';
+            validation.messages.forEach(msg => {
+                const icon = msg.type === 'error' ? '❌' : (msg.type === 'warning' ? '⚠️' : (msg.type === 'success' ? '✅' : 'ℹ️'));
+                const color = msg.type === 'error' ? '#dc3545' : (msg.type === 'warning' ? '#ffc107' : (msg.type === 'success' ? '#28a745' : '#17a2b8'));
+                html += `<div style="color:${color}; margin:3px 0;">${icon} ${msg.message}</div>`;
+            });
+
+            html += `<div style="margin-top:5px; font-size:10px; color:#666;">BOM indices: [${(validation.bom_indices || []).join(', ')}] | CL groups: [${(validation.cl_groups || []).join(', ')}]</div>`;
+
+            container.innerHTML = html;
+            container.classList.remove('hidden');
         }
         
         function populateMatSelect() {
@@ -529,8 +1369,23 @@
         function renderBladesEditor() {
             const container = document.getElementById('bladesEditor');
             container.innerHTML = '';
-            
+
             (currentData.blades || []).forEach((blade, bi) => {
+                // Build rows HTML dynamically - only show rows with data
+                let rowsHtml = '';
+                if (hasRowData(blade.r1)) {
+                    rowsHtml += renderBladeRow(blade.r1, bi, 'r1', 'R1', true);
+                }
+                if (hasRowData(blade.r2)) {
+                    rowsHtml += renderBladeRow(blade.r2, bi, 'r2', 'R2', true);
+                }
+                if (hasRowData(blade.r3)) {
+                    rowsHtml += renderBladeRow(blade.r3, bi, 'r3', 'R3', true);
+                }
+                if (hasRowData(blade.r4)) {
+                    rowsHtml += renderBladeRow(blade.r4, bi, 'r4', 'R4', true);
+                }
+
                 let html = `<div class="blade-block">
                     <div class="blade-toolbar">
                         <strong>${blade.name}</strong>
@@ -551,13 +1406,28 @@
                             <option value="GAUGE">GAUGE</option>
                             <option value="PAD">PAD</option>
                         </select>
+                        <select onchange="addPosition(${bi}, 'r3', this.value); this.value='';">
+                            <option value="">R3 +</option>
+                            <option value="CONE">CONE</option>
+                            <option value="NOSE">NOSE</option>
+                            <option value="SHOULDER">SHOULDER</option>
+                            <option value="GAUGE">GAUGE</option>
+                            <option value="PAD">PAD</option>
+                        </select>
+                        <select onchange="addPosition(${bi}, 'r4', this.value); this.value='';">
+                            <option value="">R4 +</option>
+                            <option value="CONE">CONE</option>
+                            <option value="NOSE">NOSE</option>
+                            <option value="SHOULDER">SHOULDER</option>
+                            <option value="GAUGE">GAUGE</option>
+                            <option value="PAD">PAD</option>
+                        </select>
                         <button class="btn btn-sm" style="background:#dc3545; margin-left:auto;" onclick="removeBlade(${bi})">Remove Blade</button>
                     </div>
                     <div class="blade-inner">
                         <div class="blade-label">${blade.name}</div>
                         <div class="blade-rows-wrap">
-                            ${renderBladeRow(blade.r1, bi, 'r1', 'R1', true)}
-                            ${renderBladeRow(blade.r2, bi, 'r2', 'R2', true)}
+                            ${rowsHtml}
                         </div>
                     </div>
                 </div>`;
@@ -569,34 +1439,38 @@
             let html = `<div class="blade-row">
                 <div class="row-label">${rowLabel}</div>
                 <div class="positions-wrap">`;
-            
-            ['CONE','NOSE','SHOULDER','GAUGE','PAD'].forEach(pos => {
+
+            // Render each position group with vertical label on the left
+            const positionsOrder = ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+
+            positionsOrder.forEach(pos => {
                 const cells = (rowData && rowData[pos]) || [];
                 if (cells.length > 0) {
-                    const editClass = editable ? 'editable' : '';
-                    html += `<div class="pos-group ${editClass}">
-                        <div style="display:flex; align-items:flex-start;">
-                            <div class="pos-label">${pos}</div>
-                            <div class="pos-cutters">`;
-                    
+                    // Position label (vertical text) before the cutters
+                    html += `<div class="pos-label">${pos}</div>`;
+
+                    // Render cutters for this position
                     cells.forEach((c, ci) => {
                         const groupClass = `group-${c.group || 1}`;
                         const clickHandler = editable ? `onclick="editCutter(${bladeIdx},'${rowKey}','${pos}',${ci})"` : '';
-                        html += `<div class="cutter" ${clickHandler} style="${editable ? 'cursor:pointer;' : ''}">
+                        const cursorStyle = editable ? 'cursor:pointer;' : '';
+
+                        html += `<div class="cutter" ${clickHandler} style="${cursorStyle}">
                             <div class="cutter-type">${c.type}</div>
                             <div class="cutter-circle ${groupClass}">${c.group || 1}</div>
                             <div class="cutter-chamfer">${c.chamfer || ''}</div>
                         </div>`;
                     });
-                    
-                    if (editable) {
-                        html += `<button class="btn btn-sm btn-green" onclick="openCutterModal(${bladeIdx},'${rowKey}','${pos}')" style="margin-left:3px; padding:2px 5px; align-self:center;">+</button>`;
-                    }
-                    
-                    html += `</div></div></div>`;
                 }
             });
-            
+
+            // Add button for editable mode (at end of row)
+            if (editable) {
+                html += `<div style="display:flex; align-items:center; margin-left:5px;">
+                    <button class="btn btn-sm btn-green" onclick="showAddCutterMenu(event, ${bladeIdx},'${rowKey}')" style="padding:2px 8px;">+</button>
+                </div>`;
+            }
+
             html += `</div></div>`;
             return html;
         }
@@ -605,16 +1479,25 @@
             if (!pos) return;
             if (!currentData.blades[bladeIdx][rowKey]) currentData.blades[bladeIdx][rowKey] = {};
             if (!currentData.blades[bladeIdx][rowKey][pos]) currentData.blades[bladeIdx][rowKey][pos] = [];
-            
+
             // Add one cutter with default values
-            currentData.blades[bladeIdx][rowKey][pos].push({ 
-                type: 'CT418', 
-                group: 1, 
-                chamfer: '18C-60' 
+            currentData.blades[bladeIdx][rowKey][pos].push({
+                type: 'CT418',
+                group: 1,
+                chamfer: '18C-60'
             });
-            
+
             renderBladesEditor();
             updateStats();
+        }
+
+        function showAddCutterMenu(event, bladeIdx, rowKey) {
+            event.stopPropagation();
+            const positions = ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+            const pos = prompt('Add cutter to position:\n' + positions.join(', '));
+            if (pos && positions.includes(pos.toUpperCase())) {
+                openCutterModal(bladeIdx, rowKey, pos.toUpperCase());
+            }
         }
         
         function updateModalGroup() {
@@ -673,10 +1556,13 @@
         function addNewBlade() {
             if (!currentData.blades) currentData.blades = [];
             const name = 'B' + (currentData.blades.length + 1);
+            // Only add R1 initially - user can add R2/R3/R4 as needed
             currentData.blades.push({
                 name: name,
                 r1: { 'CONE': [{ type: 'CT418', group: 1, chamfer: '18C-60' }] },
-                r2: { 'GAUGE': [{ type: 'WC-MAT400', group: 2, chamfer: '' }] }
+                r2: {},
+                r3: {},
+                r4: {}
             });
             renderBladesEditor();
             updateStats();
@@ -698,10 +1584,10 @@
         function updateStats() {
             const blades = currentData.blades || [];
             let totalCutters = 0;
-            
-            // Count circles (each cell = 1 cutter)
+
+            // Count circles (each cell = 1 cutter) - dynamic R1-R4
             blades.forEach(blade => {
-                ['r1', 'r2'].forEach(row => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(row => {
                     if (blade[row]) {
                         Object.values(blade[row]).forEach(cells => {
                             totalCutters += cells.length;  // Each cell = 1 cutter
@@ -709,64 +1595,2205 @@
                     }
                 });
             });
-            
+
             document.getElementById('statBlades').textContent = blades.length;
             document.getElementById('statCutters').textContent = totalCutters;
             document.getElementById('statTypes').textContent = (currentData.summary || []).length;
         }
         
         function renderFullPage() {
-            const groups = document.getElementById('groups').value.split(',').map(g => parseInt(g.trim())).filter(g => !isNaN(g));
-            
-            let html = `
-                <div class="doc-header">
-                    <div class="doc-logo">HALLIBURTON</div>
-                    <div class="doc-info">
-                        <div class="doc-info-box">SN Number: ${document.getElementById('snNumber').value}</div>
-                        <div class="doc-info-box">Mat Number: ${document.getElementById('matNumber').value}</div>
-                        <div class="doc-info-box">Date Created: ${document.getElementById('dateCreated').value}</div>
-                    </div>
+            // Get data based on active view (original or modified)
+            const viewData = (fullPageView === 'original' && originalData) ? originalData : currentData;
+
+            // Get groups from extracted data
+            const groups = viewData.groups || [];
+            const showGroupLegend = viewData.has_group_legend === true;
+            const images = viewData.images || {};
+
+            // Update view toggle button states
+            document.querySelectorAll('.fullpage-toolbar .view-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === fullPageView);
+            });
+
+            // Update change indicator
+            updateViewChangeIndicator();
+
+            let html = '';
+
+            // Header frame with logo (left 40%) and info (right 60%)
+            html += `<div class="doc-header-frame">`;
+
+            // Logo area - fixed width even if no logo
+            html += `<div class="doc-logo">`;
+            if (images.halliburton_logo && images.halliburton_logo.data) {
+                html += `<img src="${images.halliburton_logo.data}" alt="Halliburton">`;
+            }
+            html += `</div>`;
+
+            // Header info - starts at ~43% of page, matching PDF
+            // Row 1: SN Number, Mat Number, Date Created (3 fields)
+            // Row 2: Revision Level, ADesc Software Version (2 fields)
+            // For Original view: use originalData values; for Modified view: use input field values
+            const headerValues = (fullPageView === 'original' && originalData) ? {
+                sn_number: originalData.header.sn_number || '0',
+                mat_number: originalData.header.mat_number || '',
+                date_created: originalData.header.date_created || '',
+                revision_level: originalData.header.revision_level || '',
+                software_version: originalData.header.software_version || ''
+            } : {
+                sn_number: document.getElementById('snNumber').value,
+                mat_number: document.getElementById('matNumber').value,
+                date_created: document.getElementById('dateCreated').value || '',
+                revision_level: document.getElementById('revisionLevel').value,
+                software_version: document.getElementById('softwareVersion').value
+            };
+
+            html += `<div class="doc-header-info">
+                <div class="doc-header-row">
+                    <div class="doc-header-item"><span class="doc-header-label">SN Number:</span> <span class="doc-header-value">${headerValues.sn_number}</span></div>
+                    <div class="doc-header-item"><span class="doc-header-label">Mat Number:</span> <span class="doc-header-value">${headerValues.mat_number}</span></div>
+                    <div class="doc-header-item"><span class="doc-header-label">Date Created:</span> <span class="doc-header-value">${headerValues.date_created}</span></div>
                 </div>
-                <div style="display:flex; margin-bottom:10px;">
-                    <div class="doc-info-box" style="flex:1;">Revision Level: ${document.getElementById('revisionLevel').value}</div>
-                    <div class="doc-info-box" style="flex:1;">ADesc Software Version: ${document.getElementById('softwareVersion').value}</div>
+                <div class="doc-header-row doc-header-row-2">
+                    <div class="doc-header-item"><span class="doc-header-label">Revision Level:</span> <span class="doc-header-value">${headerValues.revision_level}</span></div>
+                    <div class="doc-header-item"><span class="doc-header-label">ADesc Software Version:</span> <span class="doc-header-value">${headerValues.software_version}</span></div>
                 </div>
-                
-                <div class="doc-content">
-                    <div class="doc-bom">
-                        <table>
-                            <thead><tr><th></th><th>Size</th><th>Chamfer</th><th>Type</th><th>Count</th><th>Mat #</th><th>Family #</th></tr></thead>
-                            <tbody>`;
-            
-            (currentData.summary || []).forEach(r => {
+            </div>`;
+
+            html += `</div>`;
+
+            // Content area: BOM table + Group table + Drill bit preview
+            html += `<div class="doc-content">
+                <div class="doc-bom">
+                    <table>
+                        <thead><tr><th></th><th>Size</th><th>Chamfer</th><th>Type</th><th>Count</th><th>Mat #</th><th>Family #</th></tr></thead>
+                        <tbody>`;
+
+            (viewData.summary || []).forEach(r => {
                 html += `<tr><td>${r.index}</td><td>${r.size}</td><td>${r.chamfer}</td><td>${r.type}</td><td>${r.count}</td><td>${r.mat_number}</td><td>${r.family_number||''}</td></tr>`;
             });
-            
-            html += `</tbody></table></div>
-                <div class="doc-groups">
-                    <h4>Group</h4>`;
-            
-            groups.forEach(g => {
-                html += `<div class="group-item"><div class="group-box g${g}"></div><span>${g}</span></div>`;
-            });
-            
-            html += `</div></div>`;
-            
-            // Blades - NO internal borders
-            (currentData.blades || []).forEach(blade => {
+
+            html += `</tbody></table></div>`;
+
+            // Group Legend - dynamic display based on format
+            // Comma format: single shape + "Group" + "1,4,6"
+            // Vertical format: each group has its own shape + value stacked vertically
+            if (showGroupLegend && groups.length > 0) {
+                const groupFormat = viewData.group_format || images.group_format || 'unknown';
+                const groupShapes = images.group_shapes || [];
+
+                html += `<div class="doc-group-legend">`;
+
+                if (groupFormat === 'vertical' && groupShapes.length > 0) {
+                    // Vertical format: shape + value for each group, stacked vertically
+                    html += `<div class="group-vertical">
+                        <div class="group-header">Group</div>`;
+
+                    // Sort shapes by group number
+                    const sortedShapes = [...groupShapes].sort((a, b) => (a.group || 0) - (b.group || 0));
+
+                    sortedShapes.forEach(shape => {
+                        html += `<div class="group-item-vertical">`;
+                        if (shape.data) {
+                            html += `<img src="${shape.data}" class="group-shape-img-sm" alt="Shape">`;
+                        }
+                        html += `<span class="group-value">${shape.group || ''}</span>`;
+                        html += `</div>`;
+                    });
+
+                    html += `</div>`;
+                } else {
+                    // Comma format: single shared shape with comma-separated values
+                    if (images.group_shape && images.group_shape.data) {
+                        html += `<img src="${images.group_shape.data}" class="group-shape-img" alt="Shape">`;
+                    }
+
+                    html += `<div class="group-info">
+                        <div class="group-header">Group</div>
+                        <div class="group-values">${groups.join(',')}</div>
+                    </div>`;
+                }
+
+                html += `</div>`;
+            }
+
+            // Drill bit preview (far right)
+            if (images.drill_bit_preview && images.drill_bit_preview.data) {
+                html += `<div class="doc-drill-preview"><img src="${images.drill_bit_preview.data}" alt="Drill Bit"></div>`;
+            }
+
+            html += `</div>`;
+
+            // Blades section
+            (viewData.blades || []).forEach(blade => {
                 html += renderBladePreview(blade);
             });
-            
+
             document.getElementById('docPreview').innerHTML = html;
         }
-        
+
+        // POS_SYMBOLS is defined globally at the top of the script
+
+        function renderLocations() {
+            if (!currentData || !currentData.blades) {
+                document.getElementById('locationsContent').innerHTML = '<p>No blade data available.</p>';
+                return;
+            }
+
+            const positionsOrder = ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+            let html = '';
+
+            currentData.blades.forEach(blade => {
+                html += `<div class="loc-blade-section">`;
+                html += `<div class="loc-blade-header">${blade.name}</div>`;
+
+                // Process each row (R1, R2, R3, R4)
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    const rowData = blade[rowKey];
+                    if (!rowData || !hasRowData(rowData)) return;
+
+                    // Collect all cutters in order with their positions
+                    const cuttersList = [];
+
+                    positionsOrder.forEach(pos => {
+                        const cells = rowData[pos] || [];
+                        cells.forEach(cell => {
+                            cuttersList.push({
+                                group: cell.group || cell.qty || 1,
+                                position: pos,
+                                symbol: POS_SYMBOLS[pos]
+                            });
+                        });
+                    });
+
+                    if (cuttersList.length === 0) return;
+
+                    html += `<div class="loc-row-section">`;
+                    html += `<div class="loc-row-label">${rowKey.toUpperCase()}</div>`;
+
+                    // Row 1: Group numbers
+                    html += `<div class="loc-data-row groups">`;
+                    cuttersList.forEach(c => {
+                        html += `<div class="loc-item">${c.group}</div>`;
+                    });
+                    html += `</div>`;
+
+                    // Row 2: Position labels (show when position changes)
+                    html += `<div class="loc-data-row positions">`;
+                    let lastPos = '';
+                    cuttersList.forEach(c => {
+                        if (c.position !== lastPos) {
+                            html += `<div class="loc-item"><span class="loc-pos-label">${c.position.substring(0,3)}</span></div>`;
+                            lastPos = c.position;
+                        } else {
+                            html += `<div class="loc-item"></div>`;
+                        }
+                    });
+                    html += `</div>`;
+
+                    // Row 3: Position symbols
+                    html += `<div class="loc-data-row symbols">`;
+                    cuttersList.forEach(c => {
+                        html += `<div class="loc-item"><span class="loc-symbol loc-${c.symbol}">${c.symbol}</span></div>`;
+                    });
+                    html += `</div>`;
+
+                    html += `</div>`; // loc-row-section
+                });
+
+                html += `</div>`; // loc-blade-section
+            });
+
+            document.getElementById('locationsContent').innerHTML = html;
+        }
+
+        // ========== EDIT LAYOUT FUNCTIONS ==========
+
+        function setEditMode(mode) {
+            editState.mode = mode;
+            document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelector(`.mode-btn[onclick="setEditMode('${mode}')"]`).classList.add('active');
+            const container = document.getElementById('editLayoutContainer');
+            if (mode === 'review') {
+                container.classList.add('review-mode');
+            } else {
+                container.classList.remove('review-mode');
+            }
+        }
+
+        // ========== FULL PAGE VIEW TOGGLE ==========
+        function setFullPageView(view) {
+            fullPageView = view;
+            // Update toggle buttons
+            document.querySelectorAll('.fullpage-toolbar .view-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === view);
+            });
+            // Update change indicator
+            updateViewChangeIndicator();
+            // Re-render full page
+            renderFullPage();
+        }
+
+        function updateViewChangeIndicator() {
+            const indicator = document.getElementById('viewChangeIndicator');
+            const countEl = document.getElementById('viewChangeCount');
+
+            if (!originalData || !currentData) {
+                indicator.style.display = 'none';
+                return;
+            }
+
+            // Count changes between original and modified
+            let bomChanges = 0;
+            let clChanges = 0;
+            const origSummary = originalData.summary || [];
+            const currSummary = currentData.summary || [];
+
+            // Check BOM changes
+            origSummary.forEach((orig, i) => {
+                const curr = currSummary[i];
+                if (!curr) {
+                    bomChanges++;
+                } else if (orig.count !== curr.count || orig.mat_number !== curr.mat_number ||
+                           orig.type !== curr.type || orig.chamfer !== curr.chamfer ||
+                           orig.size !== curr.size || orig.family_number !== curr.family_number) {
+                    bomChanges++;
+                }
+            });
+            // Check for new items
+            if (currSummary.length > origSummary.length) {
+                bomChanges += (currSummary.length - origSummary.length);
+            }
+            // Check for deleted items
+            if (currSummary.length < origSummary.length) {
+                bomChanges += (origSummary.length - currSummary.length);
+            }
+
+            // Check CL (blade/cutter) changes
+            const origBlades = originalData.blades || [];
+            const currBlades = currentData.blades || [];
+
+            for (let bi = 0; bi < Math.max(origBlades.length, currBlades.length); bi++) {
+                const origBlade = origBlades[bi] || {};
+                const currBlade = currBlades[bi] || {};
+
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    const origRow = origBlade[rowKey] || {};
+                    const currRow = currBlade[rowKey] || {};
+
+                    ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'].forEach(pos => {
+                        const origCells = origRow[pos] || [];
+                        const currCells = currRow[pos] || [];
+
+                        for (let ci = 0; ci < Math.max(origCells.length, currCells.length); ci++) {
+                            const origCell = origCells[ci] || {};
+                            const currCell = currCells[ci] || {};
+
+                            // Check if cutter assignment changed
+                            if (origCell.group !== currCell.group ||
+                                origCell.type !== currCell.type ||
+                                origCell.chamfer !== currCell.chamfer) {
+                                clChanges++;
+                            }
+                        }
+                    });
+                });
+            }
+
+            const totalChanges = bomChanges + clChanges;
+
+            if (totalChanges > 0) {
+                let changeText = '';
+                if (bomChanges > 0 && clChanges > 0) {
+                    changeText = `${bomChanges} BOM + ${clChanges} CL`;
+                } else if (bomChanges > 0) {
+                    changeText = `${bomChanges} BOM`;
+                } else {
+                    changeText = `${clChanges} CL`;
+                }
+                indicator.innerHTML = `Changes: <strong>${changeText}</strong> modifications`;
+                indicator.style.display = 'inline-block';
+                indicator.classList.remove('no-changes');
+            } else {
+                indicator.innerHTML = '<strong>No changes</strong> from original';
+                indicator.style.display = 'inline-block';
+                indicator.classList.add('no-changes');
+            }
+        }
+
+        function getActiveViewData() {
+            // Returns the data to use for exports based on active view
+            if (fullPageView === 'original' && originalData) {
+                return originalData;
+            }
+            return currentData;
+        }
+
+        function renderEditLayout() {
+            if (!currentData) return;
+            renderEditBom();
+            renderEditCL();
+            renderEditValidation();
+
+            // Update MAT display
+            const matDisplay = document.getElementById('newMatDisplay');
+            if (editState.newMatSuffix) {
+                matDisplay.textContent = currentData.header.mat_number + editState.newMatSuffix;
+            } else {
+                matDisplay.textContent = 'Not set';
+            }
+        }
+
+        function renderEditBom() {
+            const container = document.getElementById('editBomList');
+            if (!currentData || !currentData.summary) {
+                container.innerHTML = '<p style="color:#999;">No BOM data</p>';
+                return;
+            }
+
+            // Update fold indicator
+            updateBomFoldIndicator();
+
+            // Get selected item's size for highlighting and folding
+            let selectedSize = null;
+            let selectedNormalizedSize = null;
+            if (editState.selectedBomIndex !== null && currentData.summary[editState.selectedBomIndex]) {
+                selectedSize = currentData.summary[editState.selectedBomIndex].size;
+                selectedNormalizedSize = normalizeSize(selectedSize);
+            }
+
+            let html = '';
+
+            // Add info message when folded
+            if (editState.bomFolded && selectedNormalizedSize) {
+                const selectedBom = currentData.summary[editState.selectedBomIndex];
+                html += `<div style="background:#e3f2fd;padding:8px 12px;border-radius:4px;margin-bottom:10px;font-size:11px;color:#1565c0;">
+                    <strong>📌 Folded View:</strong> Showing only ${selectedNormalizedSize}mm BOM items (matching #${selectedBom.index})
+                </div>`;
+            }
+
+            currentData.summary.forEach((item, idx) => {
+                const colorIdx = (idx % BOM_COLORS.length) + 1;
+                const isSelected = editState.selectedBomIndex === idx;
+                const clCount = countCuttersForBomIndex(idx + 1);
+                const isValid = clCount === item.count;
+
+                // Check if item should be hidden when fold is ON
+                const itemNormalizedSize = normalizeSize(item.size);
+                const shouldHide = editState.bomFolded && selectedNormalizedSize && itemNormalizedSize !== selectedNormalizedSize;
+
+                // Highlight same-size items
+                const isSameSize = selectedSize && item.size === selectedSize && !isSelected;
+                const sizeHighlight = isSameSize ? 'same-size-highlight' : '';
+                const foldedHiddenClass = shouldHide ? 'folded-hidden' : '';
+
+                // Build MAT dropdown options
+                const matOptions = buildMatOptionsForSize(item.size, item.mat_number);
+
+                // Build replacement info display with full details
+                let replacesInfo = '';
+                if (item.replacesOriginal && item.replacesOriginal.length > 0) {
+                    const replacedDetails = item.replacesOriginal.map(r =>
+                        `#${r.originalIndex} ${r.mat_number} (${r.type || 'N/A'}${r.chamfer ? ', ' + r.chamfer : ''})`
+                    ).join('; ');
+                    replacesInfo = `<div class="edit-bom-replaces" style="font-size:9px;color:#666;margin-top:2px;">
+                        <span style="color:#1976d2;">↩ Replaces:</span> ${replacedDetails}
+                    </div>`;
+                }
+
+                html += `<div class="edit-bom-item ${isSelected ? 'selected' : ''} ${sizeHighlight} ${foldedHiddenClass}" onclick="selectBomItem(${idx})" style="position:relative;">
+                    <div class="edit-bom-header">
+                        <div class="edit-bom-index bom-color-${colorIdx}">${item.index}</div>
+                        <div class="edit-bom-mat">${item.mat_number}</div>
+                        <span class="edit-bom-size-badge">${item.size}</span>
+                    </div>
+                    <div class="edit-bom-details">
+                        <span>${item.type}</span>
+                        <span>${item.chamfer}</span>
+                        <span class="edit-bom-qty" style="background:${isValid ? '#c8e6c9' : '#ffcdd2'};">
+                            Qty: ${item.count} ${isValid ? '✓' : `(CL: ${clCount})`}
+                        </span>
+                    </div>
+                    ${replacesInfo}
+                    <div class="edit-bom-actions">
+                        <button onclick="event.stopPropagation(); toggleFillPanel(${idx})" style="background:#2196F3;color:white;border:none;">
+                            ⚡ Fill
+                        </button>
+                        <div id="fillPanel${idx}" class="fill-options-panel" onclick="event.stopPropagation()">
+                            <h4>Fill Options for Item ${item.index}</h4>
+                            ${buildSameSizeCutterOptions(idx)}
+                            ${item.replacesOriginal && item.replacesOriginal.length > 0 ? `
+                            <div class="fill-options-group" style="background:#e3f2fd;border-radius:4px;padding:5px;">
+                                <label class="fill-checkbox-label" style="color:#1565c0;font-weight:bold;">
+                                    <input type="checkbox" value="original_locations_only" data-bom="${idx}">
+                                    Original Locations Only (replaces #${item.replacesOriginal.map(r => r.originalIndex).join(', #')})
+                                </label>
+                            </div>
+                            ` : ''}
+                            <div class="fill-options-group">
+                                <div class="fill-options-group-label">Positions:</div>
+                                <div class="fill-options-row">
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="cone_only" data-bom="${idx}"> CONE</label>
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="nose_only" data-bom="${idx}"> NOSE</label>
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="shoulder_only" data-bom="${idx}"> SHOULDER</label>
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="gauge_only" data-bom="${idx}"> GAUGE</label>
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="pad_only" data-bom="${idx}"> PAD</label>
+                                </div>
+                            </div>
+                            <div class="fill-options-group">
+                                <div class="fill-options-group-label">Rows:</div>
+                                <div class="fill-options-row">
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="r1_only" data-bom="${idx}"> R1</label>
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="r2_only" data-bom="${idx}"> R2</label>
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="r3_only" data-bom="${idx}"> R3</label>
+                                    <label class="fill-checkbox-label"><input type="checkbox" value="r4_only" data-bom="${idx}"> R4</label>
+                                </div>
+                            </div>
+                            <div class="fill-options-group" style="background:#fff3e0;border-radius:4px;padding:5px;">
+                                <div class="fill-options-group-label" style="color:#e65100;">Cutter Selection (per position):</div>
+                                <div class="fill-options-row" style="flex-wrap:wrap;">
+                                    <label class="fill-checkbox-label"><input type="radio" name="cutterSelect${idx}" value="all_cutters" data-bom="${idx}" checked> All</label>
+                                    <label class="fill-checkbox-label"><input type="radio" name="cutterSelect${idx}" value="first_cutter" data-bom="${idx}"> 1st</label>
+                                    <label class="fill-checkbox-label"><input type="radio" name="cutterSelect${idx}" value="first_two" data-bom="${idx}"> 1st Two</label>
+                                    <label class="fill-checkbox-label"><input type="radio" name="cutterSelect${idx}" value="last_cutter" data-bom="${idx}"> Last</label>
+                                    <label class="fill-checkbox-label"><input type="radio" name="cutterSelect${idx}" value="last_two" data-bom="${idx}"> Last Two</label>
+                                    <label class="fill-checkbox-label"><input type="radio" name="cutterSelect${idx}" value="second_to_last" data-bom="${idx}"> 2nd to Last</label>
+                                </div>
+                            </div>
+                            <div class="fill-options-group" style="background:#e8f5e9;border-radius:4px;padding:5px;">
+                                <div class="fill-options-group-label" style="color:#2e7d32;">Distribution Mode:</div>
+                                <div class="fill-options-row">
+                                    <label class="fill-checkbox-label"><input type="radio" name="distMode${idx}" value="sequential" data-bom="${idx}" checked> Sequential (fill each row fully)</label>
+                                    <label class="fill-checkbox-label"><input type="radio" name="distMode${idx}" value="round_robin" data-bom="${idx}"> Round-robin (1 per row, cycle)</label>
+                                </div>
+                            </div>
+                            <button class="fill-apply-btn" onclick="event.stopPropagation(); applyFillOptions(${idx})">
+                                Apply Selected Filters
+                            </button>
+                        </div>
+                        <button onclick="event.stopPropagation(); openMatTableDialog(${idx})"
+                                style="background:#4caf50;color:white;border:none;padding:3px 8px;border-radius:3px;cursor:pointer;font-size:10px;">
+                            MAT
+                        </button>
+                        <input type="number" value="${item.count}" min="0" style="width:45px;"
+                               onclick="event.stopPropagation();"
+                               onchange="changeBomQty(${idx}, parseInt(this.value))">
+                        <button class="btn btn-sm" style="background:#dc3545;color:white;border:none;" onclick="event.stopPropagation(); removeBomItem(${idx})">✕</button>
+                    </div>
+                </div>`;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function buildMatOptionsForSize(size, currentMat) {
+            let html = '';
+
+            // Normalize size for comparison (e.g., "1613" -> "16", "13" -> "13")
+            const normalizedBomSize = normalizeSize(size);
+
+            // Filter by normalized size
+            const matchingMats = normalizedBomSize ?
+                TEST_CUTTER_MATS.filter(m => normalizeSize(m.size) === normalizedBomSize) :
+                TEST_CUTTER_MATS;
+
+            if (matchingMats.length > 0) {
+                html += `<optgroup label="Size ${normalizedBomSize}mm (${matchingMats.length} options)">`;
+                matchingMats.forEach(m => {
+                    const selected = m.mat === currentMat ? 'selected' : '';
+                    html += `<option value='${JSON.stringify(m)}' ${selected}>${m.type} - ${m.mat} (${m.chamfer})</option>`;
+                });
+                html += `</optgroup>`;
+            }
+
+            // Add option for manual entry
+            html += `<option value="manual">Enter manually...</option>`;
+
+            return html;
+        }
+
+        function buildSameSizeCutterOptions(bomIdx) {
+            // Build checkbox options for all OTHER BOM items with the same normalized size
+            // User can select which cutters to REPLACE with the current item
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return '';
+
+            const targetSize = normalizeSize(bomItem.size);
+            if (!targetSize) return '';
+
+            // Find all OTHER BOM items with the same normalized size (exclude current)
+            const sameSizeItems = [];
+            currentData.summary.forEach((item, idx) => {
+                if (normalizeSize(item.size) === targetSize && idx !== bomIdx) {
+                    sameSizeItems.push({ item, idx });
+                }
+            });
+
+            if (sameSizeItems.length === 0) {
+                return ''; // No other items with same size to replace
+            }
+
+            let html = `<div class="fill-options-group" style="background:#f3e5f5;border-radius:4px;padding:5px;max-height:150px;overflow-y:auto;">
+                <div class="fill-options-group-label" style="color:#7b1fa2;">
+                    Replace Cutters with #${bomItem.index} (${targetSize}mm - ${sameSizeItems.length} available):
+                </div>
+                <div style="font-size:9px;color:#666;margin-bottom:5px;">Select cutters whose locations will be replaced by this item</div>`;
+
+            sameSizeItems.forEach(({ item, idx }) => {
+                const colorIdx = (idx % BOM_COLORS.length) + 1;
+                const familyInfo = item.family_number ? ` | ${item.family_number}` : '';
+                const clCount = countCuttersForBomIndex(item.index);
+
+                html += `
+                <label class="fill-checkbox-label" style="display:block;padding:4px 2px;border-bottom:1px solid #e1bee7;">
+                    <input type="checkbox" name="replaceCutter${bomIdx}" value="${idx}" data-bom="${bomIdx}">
+                    <span class="bom-color-${colorIdx}" style="display:inline-block;width:18px;height:18px;border-radius:50%;text-align:center;line-height:18px;font-size:10px;margin-right:4px;">${item.index}</span>
+                    <span style="font-family:monospace;font-size:10px;">${item.size}</span> |
+                    <span style="color:#2e7d32;font-size:10px;">${item.type}</span> |
+                    <span style="color:#1565c0;font-size:10px;">${item.mat_number}</span>${familyInfo}
+                    <span style="color:#888;font-size:9px;margin-left:4px;">(${clCount} in CL)</span>
+                </label>`;
+            });
+
+            // Add "Select All" option
+            html += `
+                <div style="margin-top:5px;padding-top:5px;border-top:2px solid #ce93d8;">
+                    <label class="fill-checkbox-label" style="color:#7b1fa2;font-weight:bold;">
+                        <input type="checkbox" id="selectAllReplace${bomIdx}" onchange="toggleSelectAllReplace(${bomIdx}, this.checked)">
+                        Select All (${sameSizeItems.length})
+                    </label>
+                </div>`;
+
+            html += `</div>`;
+            return html;
+        }
+
+        function toggleSelectAllReplace(bomIdx, checked) {
+            const checkboxes = document.querySelectorAll(`input[name="replaceCutter${bomIdx}"]`);
+            checkboxes.forEach(cb => cb.checked = checked);
+        }
+
+        function applyMatChange(bomIdx, value) {
+            if (!value) return;
+
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return;
+
+            // Save to history before making changes
+            saveToHistory();
+
+            if (value === 'manual') {
+                const newMat = prompt('Enter MAT number:', bomItem.mat_number);
+                if (newMat && newMat.trim()) {
+                    bomItem.mat_number = newMat.trim();
+                    renderEditLayout();
+                    renderBomTable();
+                }
+                return;
+            }
+
+            try {
+                const mat = JSON.parse(value);
+                bomItem.mat_number = mat.mat;
+                bomItem.type = mat.type;
+                bomItem.chamfer = mat.chamfer;
+                bomItem.family_number = mat.family;
+
+                // Update all cutters in CL that have this BOM index
+                updateCuttersForBomItem(bomItem);
+
+                renderEditLayout();
+                renderBomTable();
+                updateStats();
+            } catch (e) {
+                console.error('Error applying MAT change:', e);
+            }
+        }
+
+        function renderEditCL() {
+            const container = document.getElementById('editClContent');
+            if (!currentData || !currentData.blades) {
+                container.innerHTML = '<p style="color:#999;">No blade data</p>';
+                return;
+            }
+
+            let html = '';
+            currentData.blades.forEach((blade, bladeIdx) => {
+                html += `<div class="blade-block" style="margin-bottom:10px;">
+                    <div class="blade-inner">
+                        <div class="blade-label">${blade.name}</div>
+                        <div class="blade-rows-wrap">`;
+
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    if (hasRowData(blade[rowKey])) {
+                        html += renderEditBladeRow(blade[rowKey], bladeIdx, rowKey);
+                    }
+                });
+
+                html += `</div></div></div>`;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function renderEditBladeRow(rowData, bladeIdx, rowKey) {
+            const rowLabel = rowKey.toUpperCase();
+
+            // Get selected BOM item size for size-mismatch highlighting
+            let selectedSize = null;
+            if (editState.selectedBomIndex !== null && currentData.summary) {
+                const selectedBom = currentData.summary[editState.selectedBomIndex];
+                if (selectedBom) {
+                    selectedSize = normalizeSize(selectedBom.size);
+                }
+            }
+
+            let rowHtml = '';
+
+            const positionsOrder = ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+            positionsOrder.forEach(pos => {
+                const cells = (rowData && rowData[pos]) || [];
+                if (cells.length > 0) {
+                    let positionHtml = '';
+
+                    cells.forEach((c, ci) => {
+                        const bomIdx = c.group || 0;
+                        const isUnassigned = bomIdx === 0;
+                        const colorClass = isUnassigned ? 'bom-item-unassigned' : `bom-item-${bomIdx}`;
+                        const bomItem = currentData.summary ? currentData.summary.find(b => b.index === bomIdx) : null;
+                        const cutterSize = bomItem ? normalizeSize(bomItem.size) : normalizeSize(c.size || c.originalSize || '');
+
+                        // Check if this cutter's size matches selected BOM item
+                        let availableClass = isUnassigned ? 'unassigned' : '';
+                        if (selectedSize && cutterSize && selectedSize !== cutterSize) {
+                            availableClass = 'invalid-size';
+                        }
+
+                        const dataAttrs = `data-blade="${bladeIdx}" data-row="${rowKey}" data-pos="${pos}" data-idx="${ci}" data-size="${cutterSize}"`;
+                        const displayIdx = isUnassigned ? '?' : bomIdx;
+                        const displayType = isUnassigned ? '(unassigned)' : (c.type || '');
+
+                        positionHtml += `<div class="cutter edit-cutter ${availableClass}" onclick="clickEditCutter(${bladeIdx},'${rowKey}','${pos}',${ci})" ${dataAttrs}>
+                            <div class="cutter-type">${displayType}</div>
+                            <div class="cutter-circle ${colorClass}">${displayIdx}</div>
+                            <div class="cutter-chamfer">${c.chamfer || ''}</div>
+                        </div>`;
+                    });
+
+                    rowHtml += `<div class="pos-label" style="border-left:3px solid ${POS_COLORS[pos]};">${pos}</div>`;
+                    rowHtml += positionHtml;
+                }
+            });
+
+            let html = `<div class="blade-row">
+                <div class="row-label">${rowLabel}</div>
+                <div class="positions-wrap">${rowHtml}</div>
+            </div>`;
+
+            return html;
+        }
+
+        function selectBomItem(idx) {
+            if (editState.mode === 'review') return;
+            editState.selectedBomIndex = (editState.selectedBomIndex === idx) ? null : idx;
+            renderEditLayout();
+        }
+
+        function updateClDrivenModeIndicator() {
+            const indicator = document.getElementById('clDrivenModeIndicator');
+            const status = document.getElementById('clDrivenModeStatus');
+
+            // Always show the indicator
+            indicator.style.display = 'inline-block';
+            if (editState.clDrivenMode) {
+                indicator.className = 'cl-mode-indicator active';
+                status.textContent = 'ON';
+            } else {
+                indicator.className = 'cl-mode-indicator inactive';
+                status.textContent = 'OFF';
+            }
+        }
+
+        function toggleClDrivenMode() {
+            editState.clDrivenMode = !editState.clDrivenMode;
+            updateClDrivenModeIndicator();
+            console.log('CL-Driven mode:', editState.clDrivenMode ? 'ON' : 'OFF');
+        }
+
+        function updateBomFoldIndicator() {
+            const indicator = document.getElementById('bomFoldIndicator');
+            const status = document.getElementById('bomFoldStatus');
+            if (!indicator || !status) return;
+
+            if (editState.bomFolded) {
+                indicator.className = 'bom-fold-indicator active';
+                status.textContent = 'ON';
+            } else {
+                indicator.className = 'bom-fold-indicator inactive';
+                status.textContent = 'OFF';
+            }
+        }
+
+        function toggleBomFold() {
+            editState.bomFolded = !editState.bomFolded;
+            updateBomFoldIndicator();
+            renderEditBom(); // Re-render BOM list with fold applied
+            console.log('BOM Fold:', editState.bomFolded ? 'ON' : 'OFF');
+        }
+
+        function clickEditCutter(bladeIdx, rowKey, pos, cutterIdx) {
+            if (editState.mode === 'review') return;
+            if (editState.selectedBomIndex === null) {
+                alert('Please select a BOM item first');
+                return;
+            }
+
+            const selectedBom = currentData.summary[editState.selectedBomIndex];
+            const cutter = currentData.blades[bladeIdx][rowKey][pos][cutterIdx];
+            const oldBomIndex = cutter.group;
+
+            // Check size compatibility using normalized sizes
+            const oldBomItem = currentData.summary.find(b => b.index === oldBomIndex);
+            const cutterSize = oldBomItem ? normalizeSize(oldBomItem.size) : normalizeSize(cutter.size || '');
+            const selectedSize = normalizeSize(selectedBom.size);
+
+            if (cutterSize && cutterSize !== selectedSize) {
+                alert(`Size mismatch! This pocket is ${cutterSize}mm, but selected item is ${selectedSize}mm`);
+                return;
+            }
+
+            // If cutter is already assigned to this BOM item, do nothing
+            if (oldBomIndex === selectedBom.index) {
+                return;
+            }
+
+            // Calculate what CL count will be after assignment
+            const currentCLCount = countCuttersForBomIndex(selectedBom.index);
+            const newCLCount = currentCLCount + 1;
+
+            // Check if we need CL-driven mode (only when CL would exceed BOM)
+            if (newCLCount > selectedBom.count) {
+                // CL count will exceed BOM count after this assignment
+                if (!editState.clDrivenMode) {
+                    // Ask if user wants to enable CL-driven mode
+                    const enableCLDriven = confirm(
+                        `CL quantity (${newCLCount}) will exceed BOM quantity (${selectedBom.count}) for this item.\n\n` +
+                        'Enable CL-Driven mode to automatically increase BOM quantity?\n\n' +
+                        '• YES = Enable CL-Driven and proceed with assignment\n' +
+                        '• NO = Cancel this assignment'
+                    );
+                    if (enableCLDriven) {
+                        editState.clDrivenMode = true;
+                        updateClDrivenModeIndicator();
+                    } else {
+                        // User cancelled - don't make the assignment
+                        return;
+                    }
+                }
+            }
+
+            // Save to history before making changes
+            saveToHistory();
+
+            // Handle BOM quantity updates based on CL-driven mode
+            if (editState.clDrivenMode) {
+                // Only increase BOM if CL will exceed it
+                if (newCLCount > selectedBom.count) {
+                    selectedBom.count = newCLCount;
+                }
+                // Decrease old BOM item count if it was assigned
+                if (oldBomItem && oldBomItem.count > 0) {
+                    // Only decrease if CL count for old item is less than BOM count
+                    const oldCLCount = countCuttersForBomIndex(oldBomItem.index);
+                    if (oldCLCount <= oldBomItem.count) {
+                        oldBomItem.count--;
+                    }
+                }
+            }
+
+            // Assign the cutter to selected BOM item
+            cutter.group = selectedBom.index;
+            cutter.type = selectedBom.type;
+            cutter.chamfer = selectedBom.chamfer;
+
+            renderEditLayout();
+            renderBomTable();
+            renderFullPage();
+            updateStats();
+        }
+
+        function countCuttersForBomIndex(bomIndex) {
+            let count = 0;
+            if (!currentData || !currentData.blades) return 0;
+
+            currentData.blades.forEach(blade => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    if (blade[rowKey]) {
+                        Object.values(blade[rowKey]).forEach(cells => {
+                            cells.forEach(cell => {
+                                if (cell.group === bomIndex) count++;
+                            });
+                        });
+                    }
+                });
+            });
+            return count;
+        }
+
+        // ========== FILL PANEL FUNCTIONS ==========
+        let openFillPanelIdx = null;
+
+        function toggleFillPanel(bomIdx) {
+            const panel = document.getElementById(`fillPanel${bomIdx}`);
+            if (!panel) return;
+
+            // Close any other open panels
+            document.querySelectorAll('.fill-options-panel.show').forEach(p => {
+                if (p.id !== `fillPanel${bomIdx}`) {
+                    p.classList.remove('show');
+                }
+            });
+
+            // Toggle this panel
+            panel.classList.toggle('show');
+            openFillPanelIdx = panel.classList.contains('show') ? bomIdx : null;
+
+            // Add click handler to close panel when clicking outside
+            if (panel.classList.contains('show')) {
+                setTimeout(() => {
+                    document.addEventListener('click', closeFillPanelOnOutsideClick);
+                }, 100);
+            }
+        }
+
+        function closeFillPanelOnOutsideClick(e) {
+            if (openFillPanelIdx === null) return;
+            const panel = document.getElementById(`fillPanel${openFillPanelIdx}`);
+            if (panel && !panel.contains(e.target) && !e.target.closest('.fill-options-panel')) {
+                panel.classList.remove('show');
+                openFillPanelIdx = null;
+                document.removeEventListener('click', closeFillPanelOnOutsideClick);
+            }
+        }
+
+        function applyFillOptions(bomIdx) {
+            if (editState.mode === 'review') return;
+
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return;
+
+            // Get all checked checkboxes for this BOM item
+            const panel = document.getElementById(`fillPanel${bomIdx}`);
+            if (!panel) return;
+
+            // Get selected cutters to REPLACE (checkboxes)
+            const replaceCutterCheckboxes = panel.querySelectorAll(`input[name="replaceCutter${bomIdx}"]:checked`);
+            const cuttersToReplace = [];
+            replaceCutterCheckboxes.forEach(cb => {
+                const targetIdx = parseInt(cb.value);
+                const targetItem = currentData.summary[targetIdx];
+                if (targetItem) {
+                    cuttersToReplace.push({ idx: targetIdx, index: targetItem.index });
+                }
+            });
+
+            const checked = panel.querySelectorAll('input[type="checkbox"]:checked');
+
+            // Save to history before making changes
+            saveToHistory();
+
+            // Collect selected positions, rows, and special options
+            const selectedPositions = [];
+            const selectedRows = [];
+            let originalLocationsOnly = false;
+
+            checked.forEach(cb => {
+                const val = cb.value;
+                const name = cb.name || '';
+                // Skip the replaceCutter checkboxes and selectAll checkbox
+                if (name.startsWith('replaceCutter') || cb.id?.startsWith('selectAllReplace')) return;
+
+                if (val === 'original_locations_only') {
+                    originalLocationsOnly = true;
+                } else if (['cone_only', 'nose_only', 'shoulder_only', 'gauge_only', 'pad_only'].includes(val)) {
+                    selectedPositions.push(val.replace('_only', '').toUpperCase());
+                } else if (['r1_only', 'r2_only', 'r3_only', 'r4_only'].includes(val)) {
+                    selectedRows.push(val.replace('_only', ''));
+                }
+            });
+
+            // Get cutter selection mode (radio buttons)
+            const cutterSelectRadio = panel.querySelector(`input[name="cutterSelect${bomIdx}"]:checked`);
+            const cutterSelection = cutterSelectRadio ? cutterSelectRadio.value : 'all_cutters';
+
+            // Get distribution mode (radio buttons)
+            const distModeRadio = panel.querySelector(`input[name="distMode${bomIdx}"]:checked`);
+            const distributionMode = distModeRadio ? distModeRadio.value : 'sequential';
+
+            let totalAssigned = 0;
+
+            if (cuttersToReplace.length > 0) {
+                // REPLACE MODE: Replace selected cutters' locations with current item
+                totalAssigned = applyReplaceFill(bomIdx, cuttersToReplace, selectedPositions, selectedRows, cutterSelection, distributionMode);
+            } else {
+                // NORMAL MODE: Fill same-size locations with current item
+                totalAssigned = applyFilteredFill(bomIdx, selectedPositions, selectedRows, originalLocationsOnly, cutterSelection, distributionMode);
+            }
+
+            // Close panel and refresh
+            panel.classList.remove('show');
+            openFillPanelIdx = null;
+
+            // Uncheck all checkboxes
+            panel.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => cb.checked = false);
+
+            renderEditLayout();
+            renderBomTable();
+            renderFullPage();
+            updateStats();
+
+            // Show feedback
+            if (totalAssigned > 0) {
+                if (cuttersToReplace.length > 0) {
+                    const replacedIndices = cuttersToReplace.map(c => '#' + c.index).join(', ');
+                    console.log(`Replaced ${totalAssigned} cutters from [${replacedIndices}] with BOM item #${bomItem.index}`);
+                } else {
+                    console.log(`Assigned ${totalAssigned} cutters to BOM item #${bomItem.index}`);
+                }
+            } else {
+                const extraInfo = originalLocationsOnly ? ' in original replaced locations' : '';
+                const replaceInfo = cuttersToReplace.length > 0 ? ' from selected cutters' : '';
+                alert(`No matching locations found${replaceInfo}${extraInfo} with selected filters.`);
+            }
+        }
+
+        function applyReplaceFill(bomIdx, cuttersToReplace, positions, rows, cutterSelection, distributionMode) {
+            // Replace locations of selected cutters with the current BOM item
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return 0;
+
+            const positionsToUse = positions.length > 0 ? positions : ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+            const rowsToUse = rows.length > 0 ? rows : ['r1', 'r2', 'r3', 'r4'];
+
+            // Get the BOM indices to replace
+            const indicesToReplace = cuttersToReplace.map(c => currentData.summary[c.idx].index);
+
+            let assigned = 0;
+
+            // Go through all blades and rows
+            currentData.blades.forEach(blade => {
+                rowsToUse.forEach(rowKey => {
+                    if (!blade[rowKey]) return;
+
+                    positionsToUse.forEach(pos => {
+                        const cells = blade[rowKey][pos];
+                        if (!cells) return;
+
+                        // Get eligible indices based on cutter selection mode
+                        const eligibleIndices = getReplacementEligibleIndices(cells, indicesToReplace, cutterSelection);
+
+                        eligibleIndices.forEach(cellIdx => {
+                            const cell = cells[cellIdx];
+                            // Replace this cell with the new BOM item
+                            cell.group = bomItem.index;
+                            cell.type = bomItem.type;
+                            cell.chamfer = bomItem.chamfer;
+                            assigned++;
+                        });
+                    });
+                });
+            });
+
+            return assigned;
+        }
+
+        function getReplacementEligibleIndices(cells, indicesToReplace, cutterMode) {
+            // Find cells that belong to the cutters being replaced
+            const eligibleCells = [];
+            cells.forEach((cell, idx) => {
+                if (indicesToReplace.includes(cell.group)) {
+                    eligibleCells.push({ cell, idx });
+                }
+            });
+
+            if (eligibleCells.length === 0) return [];
+
+            // Apply cutter selection logic
+            switch (cutterMode) {
+                case 'first_cutter':
+                    return eligibleCells.slice(0, 1).map(e => e.idx);
+                case 'first_two':
+                    return eligibleCells.slice(0, 2).map(e => e.idx);
+                case 'last_cutter':
+                    return eligibleCells.slice(-1).map(e => e.idx);
+                case 'last_two':
+                    return eligibleCells.slice(-2).map(e => e.idx);
+                case 'second_to_last':
+                    if (eligibleCells.length >= 2) {
+                        return [eligibleCells[eligibleCells.length - 2].idx];
+                    }
+                    return [];
+                case 'all_cutters':
+                default:
+                    return eligibleCells.map(e => e.idx);
+            }
+        }
+
+        function applyFilteredFill(bomIdx, positions, rows, originalLocationsOnly = false, cutterSelection = 'all_cutters', distributionMode = 'sequential') {
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return 0;
+
+            const bladeOrder = getBladeOrder(currentData.blades.length);
+            const positionsToUse = positions.length > 0 ? positions : ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+            const rowsToUse = rows.length > 0 ? rows : ['r1', 'r2', 'r3', 'r4'];
+
+            // Get list of original indices this item replaces (if any)
+            const replacedOriginalIndices = [];
+            if (originalLocationsOnly && bomItem.replacesOriginal && bomItem.replacesOriginal.length > 0) {
+                bomItem.replacesOriginal.forEach(r => {
+                    if (r.originalIndex !== undefined) {
+                        replacedOriginalIndices.push(r.originalIndex);
+                    }
+                });
+            }
+
+            const targetQty = bomItem.count;
+            const bomSize = normalizeSize(bomItem.size);
+
+            // Helper function to check if a cell can be filled
+            function canFillCell(cell) {
+                // If originalLocationsOnly is enabled, only fill cells that were originally assigned
+                if (originalLocationsOnly && replacedOriginalIndices.length > 0) {
+                    if (!replacedOriginalIndices.includes(cell.originalGroup)) {
+                        return false;
+                    }
+                }
+                // Check size match
+                const cellBomItem = currentData.summary.find(b => b.index === cell.group);
+                const cellSize = cell.originalSize || (cellBomItem ? normalizeSize(cellBomItem.size) : '');
+                return cellSize && cellSize === bomSize && cell.group !== bomItem.index;
+            }
+
+            // Helper function to get eligible cell indices based on cutter selection mode
+            function getEligibleIndices(cells, cutterMode) {
+                // First, filter cells that match criteria
+                const eligibleCells = [];
+                cells.forEach((cell, idx) => {
+                    if (canFillCell(cell)) {
+                        eligibleCells.push({ cell, idx });
+                    }
+                });
+
+                if (eligibleCells.length === 0) return [];
+
+                // Apply cutter selection logic
+                switch (cutterMode) {
+                    case 'first_cutter':
+                        return eligibleCells.slice(0, 1).map(e => e.idx);
+                    case 'first_two':
+                        return eligibleCells.slice(0, 2).map(e => e.idx);
+                    case 'last_cutter':
+                        return eligibleCells.slice(-1).map(e => e.idx);
+                    case 'last_two':
+                        return eligibleCells.slice(-2).map(e => e.idx);
+                    case 'second_to_last':
+                        if (eligibleCells.length >= 2) {
+                            return [eligibleCells[eligibleCells.length - 2].idx];
+                        }
+                        return []; // Not enough cutters for "second to last"
+                    case 'all_cutters':
+                    default:
+                        return eligibleCells.map(e => e.idx);
+                }
+            }
+
+            // Helper function to fill a cell
+            function fillCell(cell) {
+                cell.group = bomItem.index;
+                cell.type = bomItem.type;
+                cell.chamfer = bomItem.chamfer;
+            }
+
+            let assigned = 0;
+
+            if (distributionMode === 'round_robin') {
+                // ROUND-ROBIN MODE: Fill one cutter per row, then cycle back until quantity is met
+                // Build list of all fillable slots: [{bladeIdx, rowKey, pos, cellIdx, cell}]
+                const allSlots = [];
+
+                for (const bladeIdx of bladeOrder) {
+                    const blade = currentData.blades[bladeIdx];
+                    for (const rowKey of rowsToUse) {
+                        if (!blade[rowKey]) continue;
+
+                        for (const pos of positionsToUse) {
+                            const cells = blade[rowKey][pos] || [];
+                            const eligibleIndices = getEligibleIndices(cells, cutterSelection);
+
+                            eligibleIndices.forEach(cellIdx => {
+                                allSlots.push({
+                                    bladeIdx,
+                                    rowKey,
+                                    pos,
+                                    cellIdx,
+                                    cell: cells[cellIdx]
+                                });
+                            });
+                        }
+                    }
+                }
+
+                // Group slots by blade+row for round-robin
+                const rowGroups = {};
+                allSlots.forEach(slot => {
+                    const key = `${slot.bladeIdx}_${slot.rowKey}`;
+                    if (!rowGroups[key]) {
+                        rowGroups[key] = [];
+                    }
+                    rowGroups[key].push(slot);
+                });
+
+                // Get ordered row keys based on blade order
+                const orderedRowKeys = [];
+                for (const bladeIdx of bladeOrder) {
+                    for (const rowKey of rowsToUse) {
+                        const key = `${bladeIdx}_${rowKey}`;
+                        if (rowGroups[key] && rowGroups[key].length > 0) {
+                            orderedRowKeys.push(key);
+                        }
+                    }
+                }
+
+                // Track current index within each row group
+                const rowIndices = {};
+                orderedRowKeys.forEach(key => rowIndices[key] = 0);
+
+                // Round-robin: take one from each row, cycle back
+                let rowPointer = 0;
+                let cyclesWithoutProgress = 0;
+
+                while (assigned < targetQty && cyclesWithoutProgress < orderedRowKeys.length) {
+                    const currentRowKey = orderedRowKeys[rowPointer];
+                    const rowSlots = rowGroups[currentRowKey];
+                    const currentIdx = rowIndices[currentRowKey];
+
+                    if (currentIdx < rowSlots.length) {
+                        const slot = rowSlots[currentIdx];
+                        if (slot.cell.group !== bomItem.index) { // Not already assigned
+                            fillCell(slot.cell);
+                            assigned++;
+                        }
+                        rowIndices[currentRowKey]++;
+                        cyclesWithoutProgress = 0;
+                    } else {
+                        cyclesWithoutProgress++;
+                    }
+
+                    // Move to next row
+                    rowPointer = (rowPointer + 1) % orderedRowKeys.length;
+
+                    // Prevent infinite loop
+                    if (assigned >= allSlots.length) break;
+                }
+            } else {
+                // SEQUENTIAL MODE: Fill each row fully before moving to next
+                outerLoop:
+                for (const bladeIdx of bladeOrder) {
+                    const blade = currentData.blades[bladeIdx];
+                    for (const rowKey of rowsToUse) {
+                        if (!blade[rowKey]) continue;
+
+                        for (const pos of positionsToUse) {
+                            const cells = blade[rowKey][pos] || [];
+                            const eligibleIndices = getEligibleIndices(cells, cutterSelection);
+
+                            for (const cellIdx of eligibleIndices) {
+                                const cell = cells[cellIdx];
+                                fillCell(cell);
+                                assigned++;
+
+                                if (assigned >= targetQty) break outerLoop;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return assigned;
+        }
+
+        function handleDistribution(bomIdx, option) {
+            // Legacy function - kept for compatibility
+            if (!option || editState.mode === 'review') return;
+
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return;
+
+            // Save to history before making changes
+            saveToHistory();
+
+            let assigned = 0;
+
+            if (option === 'clear') {
+                // Clear all assignments for this BOM item
+                clearBomAssignments(bomItem.index);
+            } else if (['cone_only', 'nose_only', 'shoulder_only', 'gauge_only', 'pad_only'].includes(option)) {
+                // Position-specific fill: fill ONLY that position across all blades/rows
+                const posName = option.replace('_only', '').toUpperCase();
+                assigned = autoFillPositionOnly(bomIdx, posName);
+            } else if (['r1_only', 'r2_only', 'r3_only', 'r4_only'].includes(option)) {
+                // Row-specific fill: fill all positions in just that row
+                const rowKey = option.replace('_only', '');
+                assigned = autoFillRowOnly(bomIdx, rowKey);
+            } else {
+                // Auto-fill starting from specified position (goes through all positions)
+                assigned = autoFillFromPosition(bomIdx, option.toUpperCase());
+            }
+
+            renderEditLayout();
+        }
+
+        function clearBomAssignments(bomIndex) {
+            // This clears the type/chamfer but keeps the group (index) -
+            // Actually per requirements we should NOT change the location/size
+            // So we'll just unassign by setting to a "vacant" state
+            // For now, let's just log - the user clicks to assign
+            console.log('Clear assignments for index:', bomIndex);
+        }
+
+        function autoFillFromPosition(bomIdx, startPos, maxToAssign = null) {
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return 0;
+
+            const positionsOrder = ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+            const startPosIdx = positionsOrder.indexOf(startPos);
+            if (startPosIdx === -1) return 0;
+
+            // Get ordered positions starting from selected
+            const orderedPositions = [...positionsOrder.slice(startPosIdx), ...positionsOrder.slice(0, startPosIdx)];
+
+            // Get blade order: B1, B(last), B(last-1), ..., B2
+            const bladeOrder = getBladeOrder(currentData.blades.length);
+
+            let assigned = 0;
+            const targetQty = maxToAssign !== null ? maxToAssign : bomItem.count;
+
+            // Iterate through blades in order - no blocking, just fill matching cells
+            outerLoop:
+            for (const bladeIdx of bladeOrder) {
+                const blade = currentData.blades[bladeIdx];
+                // For each blade, go through rows R1, R2, R3, R4
+                for (const rowKey of ['r1', 'r2', 'r3', 'r4']) {
+                    if (!blade[rowKey]) continue;
+
+                    // Go through positions in order
+                    for (const pos of orderedPositions) {
+                        const cells = blade[rowKey][pos] || [];
+                        for (let ci = 0; ci < cells.length; ci++) {
+                            const cell = cells[ci];
+
+                            // Check if this cell matches the size
+                            // Use originalSize (stored on data load) as primary
+                            const cellBomItem = currentData.summary.find(b => b.index === cell.group);
+                            const cellSize = cell.originalSize || (cellBomItem ? normalizeSize(cellBomItem.size) : '');
+                            const bomSize = normalizeSize(bomItem.size);
+
+                            if (cellSize && cellSize === bomSize && cell.group !== bomItem.index) {
+                                // Assign this cutter
+                                cell.group = bomItem.index;
+                                cell.type = bomItem.type;
+                                cell.chamfer = bomItem.chamfer;
+                                assigned++;
+
+                                if (assigned >= targetQty) break outerLoop;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return assigned;
+        }
+
+        function autoFillRowOnly(bomIdx, rowKey, maxToAssign = null) {
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return 0;
+
+            const positionsOrder = ['CONE', 'NOSE', 'SHOULDER', 'GAUGE', 'PAD'];
+
+            // Get blade order: B1, B(last), B(last-1), ..., B2
+            const bladeOrder = getBladeOrder(currentData.blades.length);
+
+            let assigned = 0;
+            const targetQty = maxToAssign !== null ? maxToAssign : bomItem.count;
+
+            // Iterate through blades in order, but only process the specified row - no blocking
+            outerLoop:
+            for (const bladeIdx of bladeOrder) {
+                const blade = currentData.blades[bladeIdx];
+                if (!blade[rowKey]) continue;
+
+                // Go through positions in order
+                for (const pos of positionsOrder) {
+                    const cells = blade[rowKey][pos] || [];
+                    for (let ci = 0; ci < cells.length; ci++) {
+                        const cell = cells[ci];
+
+                        // Check if this cell matches the size
+                        // Use originalSize (stored on data load) as primary
+                        const cellBomItem = currentData.summary.find(b => b.index === cell.group);
+                        const cellSize = cell.originalSize || (cellBomItem ? normalizeSize(cellBomItem.size) : '');
+                        const bomSize = normalizeSize(bomItem.size);
+
+                        if (cellSize && cellSize === bomSize && cell.group !== bomItem.index) {
+                            // Assign this cutter
+                            cell.group = bomItem.index;
+                            cell.type = bomItem.type;
+                            cell.chamfer = bomItem.chamfer;
+                            assigned++;
+
+                            if (assigned >= targetQty) break outerLoop;
+                        }
+                    }
+                }
+            }
+
+            return assigned;
+        }
+
+        function autoFillPositionOnly(bomIdx, posName, maxToAssign = null) {
+            // Fill ONLY the specified position (e.g., CONE only, NOSE only)
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return 0;
+
+            // Get blade order: B1, B(last), B(last-1), ..., B2
+            const bladeOrder = getBladeOrder(currentData.blades.length);
+
+            let assigned = 0;
+            const targetQty = maxToAssign !== null ? maxToAssign : bomItem.count;
+
+            // Iterate through blades in order, checking ONLY the specified position - no blocking
+            outerLoop:
+            for (const bladeIdx of bladeOrder) {
+                const blade = currentData.blades[bladeIdx];
+                // For each blade, go through rows R1, R2, R3, R4
+                for (const rowKey of ['r1', 'r2', 'r3', 'r4']) {
+                    if (!blade[rowKey]) continue;
+
+                    // Only process the specified position
+                    const cells = blade[rowKey][posName] || [];
+                    for (let ci = 0; ci < cells.length; ci++) {
+                        const cell = cells[ci];
+
+                        // Check if this cell matches the size
+                        // Use originalSize (stored on data load) as primary
+                        const cellBomItem = currentData.summary.find(b => b.index === cell.group);
+                        const cellSize = cell.originalSize || (cellBomItem ? normalizeSize(cellBomItem.size) : '');
+                        const bomSize = normalizeSize(bomItem.size);
+
+                        if (cellSize && cellSize === bomSize && cell.group !== bomItem.index) {
+                            // Assign this cutter
+                            cell.group = bomItem.index;
+                            cell.type = bomItem.type;
+                            cell.chamfer = bomItem.chamfer;
+                            assigned++;
+
+                            if (assigned >= targetQty) break outerLoop;
+                        }
+                    }
+                }
+            }
+
+            return assigned;
+        }
+
+        function changeBomQty(bomIdx, newQty) {
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return;
+
+            // Save to history before making changes
+            saveToHistory();
+
+            const oldQty = bomItem.count;
+            const clCount = countCuttersForBomIndex(bomItem.index);
+
+            if (newQty < oldQty) {
+                // Quantity reduced
+                const diff = oldQty - newQty;
+                document.getElementById('splitDialogMsg').innerHTML =
+                    `You reduced quantity from ${oldQty} to ${newQty} (${diff} fewer).<br><br>` +
+                    `Do you want to add a new BOM item for the ${diff} removed cutters?`;
+
+                editState.splitCallback = (addNew) => {
+                    bomItem.count = newQty;
+                    if (addNew) {
+                        // Pass the source BOM item so we can track replacement
+                        addNewBomItemWithQty(diff, bomItem.size, bomItem);
+                    }
+                    renderEditLayout();
+                };
+
+                document.getElementById('splitDialog').classList.remove('hidden');
+            } else {
+                bomItem.count = newQty;
+                renderEditLayout();
+            }
+        }
+
+        function closeSplitDialog(addNew) {
+            document.getElementById('splitDialog').classList.add('hidden');
+            if (editState.splitCallback) {
+                editState.splitCallback(addNew);
+                editState.splitCallback = null;
+            }
+        }
+
+        function addNewBomItemWithQty(qty, size, sourceBomItem = null) {
+            if (!currentData.summary) currentData.summary = [];
+
+            const newIndex = currentData.summary.length + 1;
+
+            // Build replacement info
+            let replacesOriginal = [];
+            if (sourceBomItem) {
+                replacesOriginal.push({
+                    mat_number: sourceBomItem.mat_number,
+                    type: sourceBomItem.type,
+                    originalIndex: sourceBomItem.index
+                });
+            }
+
+            currentData.summary.push({
+                index: newIndex,
+                size: size,
+                chamfer: '',
+                type: '',
+                count: qty,
+                mat_number: 'NEW-' + newIndex,
+                family_number: '',
+                replacesOriginal: replacesOriginal  // Track what original item(s) this replaces
+            });
+        }
+
+        function removeBomItem(bomIdx) {
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return;
+
+            const cutterCount = countCuttersForBomIndex(bomItem.index);
+            const confirmMsg = cutterCount > 0
+                ? `Remove item ${bomItem.index} (${bomItem.mat_number})?\n\nThis will unassign ${cutterCount} cutter(s) in the CL.`
+                : `Remove item ${bomItem.index} (${bomItem.mat_number})?`;
+
+            if (!confirm(confirmMsg)) return;
+
+            // Save to history before making changes
+            saveToHistory();
+
+            const removedIndex = bomItem.index;
+
+            // Unassign all cutters that were assigned to this BOM item
+            // Set them to group 0 (unassigned) and clear type/chamfer
+            currentData.blades.forEach(blade => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    if (blade[rowKey]) {
+                        Object.values(blade[rowKey]).forEach(cells => {
+                            cells.forEach(cell => {
+                                if (cell.group === removedIndex) {
+                                    cell.group = 0; // Unassigned
+                                    cell.type = '';
+                                    cell.chamfer = '';
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+
+            // Remove from BOM
+            currentData.summary.splice(bomIdx, 1);
+
+            // Re-index BOM items and update CL references
+            const indexMapping = {}; // old index -> new index
+            currentData.summary.forEach((item, i) => {
+                const oldIndex = item.index;
+                const newIndex = i + 1;
+                indexMapping[oldIndex] = newIndex;
+                item.index = newIndex;
+            });
+
+            // Update cutter group references to match new BOM indices
+            currentData.blades.forEach(blade => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    if (blade[rowKey]) {
+                        Object.values(blade[rowKey]).forEach(cells => {
+                            cells.forEach(cell => {
+                                if (cell.group > 0 && indexMapping[cell.group] !== undefined) {
+                                    cell.group = indexMapping[cell.group];
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+
+            // Clear selection if removed item was selected
+            if (editState.selectedBomIndex === bomIdx) {
+                editState.selectedBomIndex = null;
+            } else if (editState.selectedBomIndex > bomIdx) {
+                editState.selectedBomIndex--;
+            }
+
+            renderEditLayout();
+            renderBomTable();
+            renderFullPage();
+            updateStats();
+        }
+
+        function addNewBomItem() {
+            // Open the MAT Table Dialog in 'add' mode (no size lock, all cutters available)
+            openMatTableDialogForNewItem();
+        }
+
+        function openMatTableDialogForNewItem() {
+            matTableState.mode = 'add';
+            matTableState.bomIdx = null;
+            matTableState.lockedSize = null;
+            matTableState.sizeLocked = false; // Show ALL sizes for new item
+            matTableState.selectedMat = null;
+
+            console.log('MAT Dialog - Add New Item mode (all sizes available)');
+
+            // Update size info display - show that all sizes are available
+            document.getElementById('matTableSizeInfo').textContent = `Size: ALL (select any)`;
+            document.getElementById('matTableSizeInfo').style.background = '#e8f5e9';
+            document.getElementById('matTableSizeInfo').style.color = '#2e7d32';
+            document.getElementById('matTableUnlockBtn').textContent = 'Lock Size';
+
+            // Disable apply button until selection
+            document.getElementById('matTableApplyBtn').disabled = true;
+            document.getElementById('matTableSelected').textContent = 'Click a row to select';
+
+            // Update BOM info subtitle for add mode
+            document.getElementById('matTableBomInfo').textContent = `Adding New BOM Item`;
+
+            // Show ALL cutters (no size filter)
+            const tableData = TEST_CUTTER_MATS;
+
+            console.log('MAT Dialog - Showing all items:', tableData.length);
+
+            // Initialize or update Tabulator
+            if (matTableState.tabulator) {
+                matTableState.tabulator.destroy();
+            }
+
+            matTableState.tabulator = new Tabulator("#matTabulatorTable", {
+                data: tableData,
+                height: "380px",
+                layout: "fitColumns",
+                selectable: 1,
+                selectableRangeMode: "click",
+                placeholder: "<div style='padding:30px;color:#999;'>No matching cutters found</div>",
+                initialSort: [{ column: "type", dir: "asc" }],
+                columns: getMatTableColumns()
+            });
+
+            // Tabulator 5.x: Register events using .on() method
+            matTableState.tabulator.on("rowClick", function(e, row) {
+                matTableState.tabulator.deselectRow();
+                row.select();
+
+                const selected = row.getData();
+                matTableState.selectedMat = selected;
+
+                // Show selection with stock status
+                let stockInfo = selected.qty > 0 ? `(${selected.qty} in stock)` : '⚠️ OUT OF STOCK';
+                document.getElementById('matTableSelected').textContent =
+                    `Selected: ${selected.mat} - ${selected.type} (${selected.size}) ${stockInfo}`;
+
+                const applyBtn = document.getElementById('matTableApplyBtn');
+                applyBtn.disabled = false;
+                applyBtn.removeAttribute('disabled');
+                applyBtn.style.background = '#4caf50';
+                applyBtn.style.cursor = 'pointer';
+                applyBtn.style.opacity = '1';
+            });
+
+            matTableState.tabulator.on("dataFiltered", function(filters, rows) {
+                document.getElementById('matTableCount').textContent = `${rows.length} items`;
+
+                if (matTableState.selectedMat) {
+                    const stillVisible = rows.some(r => r.getData().mat === matTableState.selectedMat.mat);
+                    if (!stillVisible) {
+                        matTableState.selectedMat = null;
+                        document.getElementById('matTableSelected').textContent = 'Click a row to select';
+                        document.getElementById('matTableApplyBtn').disabled = true;
+                        document.getElementById('matTableApplyBtn').style.background = '#9e9e9e';
+                    }
+                }
+            });
+
+            matTableState.tabulator.on("dataLoaded", function(data) {
+                document.getElementById('matTableCount').textContent = `${data.length} items`;
+            });
+
+            matTableState.tabulator.on("tableBuilt", function() {
+                const table = matTableState.tabulator;
+                if (table) {
+                    const count = table.getData().length;
+                    document.getElementById('matTableCount').textContent = `${count} items`;
+                }
+            });
+
+            // Show dialog
+            document.getElementById('matTableDialog').classList.remove('hidden');
+            document.getElementById('matTableCount').textContent = `${tableData.length} items`;
+        }
+
+        // Old dialog functions removed - using inline dropdowns now
+
+        function updateCuttersForBomItem(bomItem) {
+            // Update all cutters in CL that reference this BOM item's index
+            if (!currentData || !currentData.blades) return;
+
+            currentData.blades.forEach(blade => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    if (blade[rowKey]) {
+                        Object.values(blade[rowKey]).forEach(cells => {
+                            cells.forEach(cell => {
+                                if (cell.group === bomItem.index) {
+                                    cell.type = bomItem.type;
+                                    cell.chamfer = bomItem.chamfer;
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+        }
+
+        function renderEditValidation() {
+            const container = document.getElementById('editValidationItems');
+            if (!currentData || !currentData.summary) {
+                container.innerHTML = '<span style="color:#666;">No data</span>';
+                return;
+            }
+
+            // Group by size and check quantities
+            const sizeMap = {};
+            currentData.summary.forEach(item => {
+                if (!sizeMap[item.size]) sizeMap[item.size] = { bom: 0, cl: 0 };
+                sizeMap[item.size].bom += item.count;
+            });
+
+            // Count CL by size
+            currentData.blades.forEach(blade => {
+                ['r1', 'r2', 'r3', 'r4'].forEach(rowKey => {
+                    if (blade[rowKey]) {
+                        Object.values(blade[rowKey]).forEach(cells => {
+                            cells.forEach(cell => {
+                                const bomItem = currentData.summary.find(b => b.index === cell.group);
+                                const size = bomItem ? bomItem.size : cell.size || 'Unknown';
+                                if (!sizeMap[size]) sizeMap[size] = { bom: 0, cl: 0 };
+                                sizeMap[size].cl++;
+                            });
+                        });
+                    }
+                });
+            });
+
+            let html = '';
+            let hasErrors = false;
+
+            for (const [size, counts] of Object.entries(sizeMap)) {
+                const isValid = counts.bom === counts.cl;
+                if (!isValid) hasErrors = true;
+                html += `<div class="validation-item ${isValid ? 'valid' : 'invalid'}">
+                    ${size}: ${counts.bom} BOM / ${counts.cl} CL ${isValid ? '✓' : '✗'}
+                </div>`;
+            }
+
+            container.innerHTML = html;
+            const validationDiv = document.getElementById('editValidation');
+            if (hasErrors) {
+                validationDiv.classList.add('has-errors');
+            } else {
+                validationDiv.classList.remove('has-errors');
+            }
+        }
+
+        // MAT Dialog functions
+        function showMatDialog() {
+            document.getElementById('matDialogOriginal').textContent = currentData.header.mat_number || '';
+            document.getElementById('matDialogInput').value = editState.newMatSuffix || 'M';
+            document.getElementById('matDialogSN').value = editState.newSerialNumber || '';
+            document.getElementById('matDialog').classList.remove('hidden');
+        }
+
+        function closeMatDialog() {
+            document.getElementById('matDialog').classList.add('hidden');
+            // Restore the save button onclick to default
+            document.querySelector('#matDialog .btn-green').setAttribute('onclick', 'saveMatDialog()');
+        }
+
+        function saveMatDialog() {
+            editState.newMatSuffix = document.getElementById('matDialogInput').value;
+
+            // Get original values for comparison
+            const originalMat = originalData?.header?.mat_number || currentData.header.mat_number || '';
+            const originalSn = originalData?.header?.sn_number || '0';
+
+            // Check if SN was changed
+            let snWasChanged = false;
+            if (document.getElementById('matDialogAddSN').checked) {
+                editState.newSerialNumber = document.getElementById('matDialogSN').value;
+                document.getElementById('snNumber').value = editState.newSerialNumber;
+                // SN is changed if it's different from original and not empty/zero
+                snWasChanged = editState.newSerialNumber &&
+                               editState.newSerialNumber !== '' &&
+                               editState.newSerialNumber !== '0' &&
+                               editState.newSerialNumber !== originalSn;
+            }
+
+            // Check if suffix was added (any non-empty suffix counts as a change)
+            const suffixWasAdded = editState.newMatSuffix && editState.newMatSuffix !== '';
+
+            // Only mark as explicitly set if actual changes were made
+            editState.matIdExplicitlySet = suffixWasAdded || snWasChanged;
+
+            // Update the MAT number (use original mat number as base)
+            const newMat = originalMat + editState.newMatSuffix;
+            document.getElementById('matNumber').value = newMat;
+            currentData.header.mat_number = newMat;
+            currentData.original_filename = newMat;
+
+            // Update date_created to current date for modified BOM (only if changes were made)
+            if (editState.matIdExplicitlySet) {
+                const today = new Date();
+                const month = String(today.getMonth() + 1).padStart(2, '0');
+                const day = String(today.getDate()).padStart(2, '0');
+                const year = today.getFullYear();
+                const dateStr = `${month}/${day}/${year}`;
+                document.getElementById('dateCreated').value = dateStr;
+                currentData.header.date_created = dateStr;
+            }
+
+            closeMatDialog();
+            renderEditLayout();
+            // Also refresh Full Page view if it's visible
+            if (document.getElementById('tab-fullpage').style.display !== 'none') {
+                renderFullPage();
+            }
+        }
+
+        // ========== MAT TABLE DIALOG (Tabulator) ==========
+        let matTableState = {
+            bomIdx: null,
+            lockedSize: null,
+            sizeLocked: true,
+            selectedMat: null,
+            tabulator: null,
+            mode: 'edit' // 'edit' for existing BOM item, 'add' for new item
+        };
+
+        function getMatBomIndex(matNumber) {
+            // Check if a MAT number is in the current BOM and return its index
+            if (!currentData || !currentData.summary) return null;
+            const bomItem = currentData.summary.find(item => item.mat_number === matNumber);
+            return bomItem ? bomItem.index : null;
+        }
+
+        function getMatTableColumns() {
+            // Build columns with "In BOM" indicator
+            return [
+                {
+                    title: "BOM",
+                    field: "mat",
+                    width: 50,
+                    hozAlign: "center",
+                    headerSort: true,
+                    headerFilter: "select",
+                    headerFilterParams: { values: {"": "All", "inbom": "In BOM", "notinbom": "Not in BOM"} },
+                    headerFilterPlaceholder: "All",
+                    headerFilterFunc: function(headerValue, rowValue) {
+                        if (!headerValue || headerValue === "") return true;
+                        const bomIdx = getMatBomIndex(rowValue);
+                        if (headerValue === "inbom") return bomIdx !== null;
+                        if (headerValue === "notinbom") return bomIdx === null;
+                        return true;
+                    },
+                    formatter: function(cell) {
+                        const matNum = cell.getValue();
+                        const bomIdx = getMatBomIndex(matNum);
+                        if (bomIdx !== null) {
+                            const colorIdx = ((bomIdx - 1) % BOM_COLORS.length) + 1;
+                            return `<span class="bom-color-${colorIdx}" style="display:inline-block;width:20px;height:20px;border-radius:50%;text-align:center;line-height:20px;font-size:10px;font-weight:bold;">${bomIdx}</span>`;
+                        }
+                        return "<span style='color:#ccc;'>-</span>";
+                    },
+                    sorter: function(a, b) {
+                        const aIdx = getMatBomIndex(a) || 999;
+                        const bIdx = getMatBomIndex(b) || 999;
+                        return aIdx - bIdx;
+                    }
+                },
+                {
+                    title: "MAT #",
+                    field: "mat",
+                    width: 100,
+                    headerFilter: "input",
+                    headerFilterPlaceholder: "Search MAT...",
+                    formatter: function(cell) {
+                        const matNum = cell.getValue();
+                        const bomIdx = getMatBomIndex(matNum);
+                        const inBomStyle = bomIdx !== null ? "background:#e8f5e9;" : "";
+                        return `<span style='font-family:monospace;font-weight:bold;color:#1565c0;${inBomStyle}'>${matNum}</span>`;
+                    }
+                },
+                {
+                    title: "Size",
+                    field: "size",
+                    width: 70,
+                    hozAlign: "center",
+                    headerFilter: matTableState.sizeLocked ? false : "select",
+                    headerFilterParams: { valuesLookup: "active", sortValuesList: "asc" },
+                    headerFilterPlaceholder: "All",
+                    formatter: function(cell) {
+                        const val = cell.getValue();
+                        return "<span style='background:#e3f2fd;padding:2px 6px;border-radius:10px;font-size:11px;font-family:monospace;'>" + val + "</span>";
+                    }
+                },
+                {
+                    title: "Type",
+                    field: "type",
+                    width: 90,
+                    headerFilter: "select",
+                    headerFilterParams: { valuesLookup: "active", sortValuesList: "asc" },
+                    headerFilterPlaceholder: "All Types",
+                    formatter: function(cell) {
+                        return "<span style='color:#2e7d32;font-weight:600;'>" + cell.getValue() + "</span>";
+                    }
+                },
+                {
+                    title: "Chamfer",
+                    field: "chamfer",
+                    width: 100,
+                    headerFilter: "select",
+                    headerFilterParams: { valuesLookup: "active", sortValuesList: "asc" },
+                    headerFilterPlaceholder: "All Chamfers"
+                },
+                {
+                    title: "Family",
+                    field: "family",
+                    width: 80,
+                    headerFilter: "select",
+                    headerFilterParams: { valuesLookup: "active", sortValuesList: "asc" },
+                    headerFilterPlaceholder: "All",
+                    formatter: function(cell) {
+                        const val = cell.getValue();
+                        return val ? "<span style='color:#666;'>" + val + "</span>" : "<span style='color:#ccc;'>-</span>";
+                    }
+                },
+                {
+                    title: "Stock",
+                    field: "qty",
+                    width: 70,
+                    hozAlign: "center",
+                    headerFilter: "select",
+                    headerFilterParams: { values: {"": "All", "instock": "In Stock", "out": "Out of Stock"} },
+                    headerFilterPlaceholder: "Stock",
+                    headerFilterFunc: function(headerValue, rowValue) {
+                        if (!headerValue || headerValue === "") return true;
+                        if (headerValue === "instock") return rowValue > 0;
+                        if (headerValue === "out") return rowValue === 0;
+                        return true;
+                    },
+                    formatter: function(cell) {
+                        const val = cell.getValue();
+                        if (val > 0) {
+                            const color = val > 50 ? '#4caf50' : (val > 10 ? '#ff9800' : '#f44336');
+                            return "<span style='font-weight:600;color:" + color + ";'>" + val + "</span>";
+                        } else {
+                            return "<span style='background:#ffebee;color:#c62828;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;'>OUT</span>";
+                        }
+                    }
+                }
+            ];
+        }
+
+        function openMatTableDialog(bomIdx) {
+            const bomItem = currentData.summary[bomIdx];
+            if (!bomItem) return;
+
+            matTableState.mode = 'edit';
+            matTableState.bomIdx = bomIdx;
+            // Store the EXACT original size for locked filtering (e.g., "1613" stays "1613")
+            matTableState.lockedSize = bomItem.size;
+            matTableState.sizeLocked = true;
+            matTableState.selectedMat = null;
+
+            // Debug: log sizes for troubleshooting
+            console.log('MAT Dialog - BOM size (exact):', bomItem.size);
+
+            // Update size info display - show exact size (only this specific size code)
+            document.getElementById('matTableSizeInfo').textContent = `Size: ${bomItem.size} (locked)`;
+            document.getElementById('matTableSizeInfo').style.background = '#fff3e0';
+            document.getElementById('matTableSizeInfo').style.color = '#e65100';
+            document.getElementById('matTableUnlockBtn').textContent = 'Unlock Size';
+
+            // Disable apply button until selection
+            document.getElementById('matTableApplyBtn').disabled = true;
+            document.getElementById('matTableSelected').textContent = 'Click a row to select';
+
+            // Update BOM info subtitle
+            document.getElementById('matTableBomInfo').textContent = `Updating BOM Item #${bomItem.index} - ${bomItem.type || 'Unknown Type'}`;
+
+            // Filter data by EXACT size when locked (e.g., "1613" only matches "1613", not "1608" or "16")
+            const tableData = matTableState.sizeLocked
+                ? TEST_CUTTER_MATS.filter(m => m.size === matTableState.lockedSize)
+                : TEST_CUTTER_MATS;
+
+            console.log('MAT Dialog - Filtered items:', tableData.length, 'matching exact size', matTableState.lockedSize);
+
+            // Initialize or update Tabulator
+            if (matTableState.tabulator) {
+                matTableState.tabulator.destroy();
+            }
+
+            matTableState.tabulator = new Tabulator("#matTabulatorTable", {
+                data: tableData,
+                height: "380px",
+                layout: "fitColumns",
+                selectable: 1,
+                selectableRangeMode: "click",
+                placeholder: "<div style='padding:30px;color:#999;'>No matching cutters found</div>",
+                initialSort: [{ column: "type", dir: "asc" }],
+                columns: getMatTableColumns()
+            });
+
+            // Tabulator 5.x: Register events using .on() method
+            matTableState.tabulator.on("rowClick", function(e, row) {
+                // Select this row
+                matTableState.tabulator.deselectRow();
+                row.select();
+
+                // Update state and UI
+                const selected = row.getData();
+                matTableState.selectedMat = selected;
+
+                // Show selection with stock status
+                let stockInfo = selected.qty > 0 ? `(${selected.qty} in stock)` : '⚠️ OUT OF STOCK';
+                document.getElementById('matTableSelected').textContent =
+                    `Selected: ${selected.mat} - ${selected.type} (${selected.size}) ${stockInfo}`;
+
+                // Enable Apply button
+                const applyBtn = document.getElementById('matTableApplyBtn');
+                applyBtn.disabled = false;
+                applyBtn.removeAttribute('disabled');
+                applyBtn.style.background = '#4caf50';
+                applyBtn.style.cursor = 'pointer';
+                applyBtn.style.opacity = '1';
+            });
+
+            matTableState.tabulator.on("dataFiltered", function(filters, rows) {
+                document.getElementById('matTableCount').textContent = `${rows.length} items`;
+
+                // Clear selection when filters change (row might be filtered out)
+                if (matTableState.selectedMat) {
+                    const stillVisible = rows.some(r => r.getData().mat === matTableState.selectedMat.mat);
+                    if (!stillVisible) {
+                        matTableState.selectedMat = null;
+                        document.getElementById('matTableSelected').textContent = 'Click a row to select';
+                        document.getElementById('matTableApplyBtn').disabled = true;
+                        document.getElementById('matTableApplyBtn').style.background = '#9e9e9e';
+                    }
+                }
+            });
+
+            matTableState.tabulator.on("dataLoaded", function(data) {
+                document.getElementById('matTableCount').textContent = `${data.length} items`;
+            });
+
+            matTableState.tabulator.on("tableBuilt", function() {
+                // Update count after table is fully built
+                const table = matTableState.tabulator;
+                if (table) {
+                    const count = table.getData().length;
+                    document.getElementById('matTableCount').textContent = `${count} items`;
+                }
+            });
+
+            // Show dialog
+            document.getElementById('matTableDialog').classList.remove('hidden');
+
+            // Immediately update count
+            document.getElementById('matTableCount').textContent = `${tableData.length} items`;
+        }
+
+        function closeMatTableDialog() {
+            document.getElementById('matTableDialog').classList.add('hidden');
+            matTableState.bomIdx = null;
+            matTableState.selectedMat = null;
+        }
+
+        function toggleMatSizeLock() {
+            if (matTableState.sizeLocked) {
+                // Ask for confirmation before unlocking
+                const confirmed = confirm(
+                    'Changing cutter size may affect bit compatibility.\n\n' +
+                    'Are you sure you want to unlock size filtering?'
+                );
+                if (!confirmed) return;
+
+                matTableState.sizeLocked = false;
+                document.getElementById('matTableSizeInfo').textContent = `⚠️ Size: ALL`;
+                document.getElementById('matTableSizeInfo').style.background = 'rgba(255,82,82,0.3)';
+                document.getElementById('matTableSizeInfo').style.color = 'white';
+                document.getElementById('matTableUnlockBtn').textContent = '🔒 Lock';
+
+                // Reload table with all data - valuesLookup:"active" handles dropdown updates
+                if (matTableState.tabulator) {
+                    matTableState.tabulator.setData(TEST_CUTTER_MATS);
+                    // Re-add size header filter as dropdown
+                    matTableState.tabulator.updateColumnDefinition("size", {
+                        headerFilter: "select",
+                        headerFilterParams: { valuesLookup: "active", sortValuesList: "asc" }
+                    });
+                }
+            } else {
+                matTableState.sizeLocked = true;
+                document.getElementById('matTableSizeInfo').textContent = `Size: ${matTableState.lockedSize} (locked)`;
+                document.getElementById('matTableSizeInfo').style.background = '#fff3e0';
+                document.getElementById('matTableSizeInfo').style.color = '#e65100';
+                document.getElementById('matTableUnlockBtn').textContent = 'Unlock Size';
+
+                // Reload table with filtered data by EXACT size
+                if (matTableState.tabulator) {
+                    const exactSize = matTableState.lockedSize;
+                    const filteredData = TEST_CUTTER_MATS.filter(m => m.size === exactSize);
+                    console.log('Re-locking - Filtered items:', filteredData.length, 'matching exact size', exactSize);
+                    matTableState.tabulator.setData(filteredData);
+                    // Remove size header filter when locked
+                    matTableState.tabulator.updateColumnDefinition("size", {headerFilter: false});
+                }
+            }
+        }
+
+        function clearMatFilters() {
+            if (matTableState.tabulator) {
+                matTableState.tabulator.clearHeaderFilter();
+            }
+        }
+
+        function applyMatTableSelection() {
+            if (!matTableState.selectedMat) return;
+
+            const mat = matTableState.selectedMat;
+
+            // Save to history before changes
+            saveToHistory();
+
+            if (matTableState.mode === 'add') {
+                // ADD NEW ITEM MODE
+                if (!currentData.summary) currentData.summary = [];
+
+                const newIndex = currentData.summary.length + 1;
+
+                // Show stock warning if out of stock
+                if (mat.qty === 0) {
+                    const proceed = confirm(
+                        `⚠️ WARNING: "${mat.type}" (${mat.mat}) is OUT OF STOCK!\n\n` +
+                        'Do you still want to add this item?'
+                    );
+                    if (!proceed) return;
+                }
+
+                // Create new BOM item
+                currentData.summary.push({
+                    index: newIndex,
+                    size: mat.size,
+                    chamfer: mat.chamfer,
+                    type: mat.type,
+                    count: 0,
+                    mat_number: mat.mat,
+                    family_number: mat.family || '',
+                    replacesOriginal: [],
+                    stock_qty: mat.qty // Track stock quantity
+                });
+
+                console.log('Added new BOM item:', mat.mat, mat.type, mat.size);
+
+            } else {
+                // EDIT EXISTING ITEM MODE
+                if (matTableState.bomIdx === null) return;
+
+                const bomItem = currentData.summary[matTableState.bomIdx];
+                if (!bomItem) return;
+
+                // Check if size is changing
+                const newSize = normalizeSize(mat.size);
+                const currentSize = normalizeSize(bomItem.size);
+
+                if (newSize !== currentSize) {
+                    const confirmed = confirm(
+                        `Warning: You are changing the cutter size from ${currentSize}mm to ${newSize}mm.\n\n` +
+                        'This may affect bit compatibility. Continue?'
+                    );
+                    if (!confirmed) return;
+                }
+
+                // Show stock warning if out of stock
+                if (mat.qty === 0) {
+                    const proceed = confirm(
+                        `⚠️ WARNING: "${mat.type}" (${mat.mat}) is OUT OF STOCK!\n\n` +
+                        'Do you still want to use this item?'
+                    );
+                    if (!proceed) return;
+                }
+
+                // Apply the selection
+                bomItem.mat_number = mat.mat;
+                bomItem.type = mat.type;
+                bomItem.chamfer = mat.chamfer;
+                bomItem.family_number = mat.family || '';
+                bomItem.size = mat.size;
+                bomItem.stock_qty = mat.qty; // Track stock quantity
+
+                // Update all cutters in CL that have this BOM index
+                updateCuttersForBomItem(bomItem);
+
+                console.log('Updated BOM item:', bomItem.index, mat.mat, mat.type);
+            }
+
+            // Close dialog and refresh
+            closeMatTableDialog();
+            renderEditLayout();
+            renderBomTable();
+            updateStats();
+        }
+
         function renderBladePreview(blade) {
+            // Only render rows that have data (dynamic R1-R4)
+            let rowsHtml = '';
+            if (hasRowData(blade.r1)) {
+                rowsHtml += renderBladeRow(blade.r1, 0, 'r1', 'R1', false);
+            }
+            if (hasRowData(blade.r2)) {
+                rowsHtml += renderBladeRow(blade.r2, 0, 'r2', 'R2', false);
+            }
+            if (hasRowData(blade.r3)) {
+                rowsHtml += renderBladeRow(blade.r3, 0, 'r3', 'R3', false);
+            }
+            if (hasRowData(blade.r4)) {
+                rowsHtml += renderBladeRow(blade.r4, 0, 'r4', 'R4', false);
+            }
+
+            if (!rowsHtml) return ''; // No rows with data
+
             let html = `<div class="blade-block">
                 <div class="blade-inner">
                     <div class="blade-label">${blade.name}</div>
                     <div class="blade-rows-wrap">
-                        ${renderBladeRow(blade.r1, 0, 'r1', 'R1', false)}
-                        ${renderBladeRow(blade.r2, 0, 'r2', 'R2', false)}
+                        ${rowsHtml}
                     </div>
                 </div>
             </div>`;
@@ -774,6 +3801,12 @@
         }
         
         function collectFormData() {
+            // ALWAYS use currentData for exports - it contains all modifications
+            // The view toggle (Original/Modified) is only for display, not exports
+            if (!currentData) {
+                console.error('No data loaded');
+                return null;
+            }
             return {
                 header: {
                     sn_number: document.getElementById('snNumber').value,
@@ -784,36 +3817,304 @@
                 },
                 summary: currentData.summary || [],
                 groups: document.getElementById('groups').value.split(',').map(g => parseInt(g.trim())).filter(g => !isNaN(g)),
-                blades: currentData.blades || []
+                blades: currentData.blades || [],
+                original_filename: currentData.original_filename || '',
+                // CRITICAL: Include images for PDF/PPT generation
+                images: currentData.images || {},
+                has_group_legend: currentData.has_group_legend || false,
+                group_format: currentData.group_format || 'comma'
             };
         }
         
+        function hasActualDataChanges() {
+            // Check if there are actual changes to BOM or blades compared to original
+            if (!originalData || !currentData) return false;
+
+            // Compare BOM summary
+            const origSummary = JSON.stringify(originalData.summary || []);
+            const currSummary = JSON.stringify(currentData.summary || []);
+            if (origSummary !== currSummary) return true;
+
+            // Compare blades
+            const origBlades = JSON.stringify(originalData.blades || []);
+            const currBlades = JSON.stringify(currentData.blades || []);
+            if (origBlades !== currBlades) return true;
+
+            return false;
+        }
+
         function generatePDF() {
+            if (!currentData) {
+                showMsg('No data to export. Please upload a PDF first.', 'error');
+                return;
+            }
+
+            // Check if generating Original or Modified BOM
+            const isOriginal = (fullPageView === 'original');
+
+            if (isOriginal) {
+                // Generate Original BOM with -Ext suffix
+                generateOriginalPDF();
+            } else {
+                // Modified BOM view - check if there are actual changes
+                const hasChanges = hasActualDataChanges();
+                const originalMat = originalData?.header?.mat_number || '';
+                const currentMat = document.getElementById('matNumber').value || '';
+                const matChanged = currentMat && currentMat !== originalMat;
+                const sn = document.getElementById('snNumber').value || '';
+                const originalSn = originalData?.header?.sn_number || '0';
+                const snChanged = sn && sn !== '0' && sn !== '' && sn !== originalSn;
+
+                // If there are data changes but MAT ID was NOT changed, show dialog
+                if (hasChanges && !matChanged && !snChanged) {
+                    showMatDialogForPDF();
+                } else {
+                    // No changes, or MAT ID already set - generate directly
+                    generateModifiedPDF();
+                }
+            }
+        }
+
+        function showMatDialogForPDF() {
+            // Show the Mat dialog and set callback to generate PDF after
+            document.getElementById('matDialogOriginal').textContent = originalData?.header?.mat_number || currentData.header.mat_number || '';
+            document.getElementById('matDialogInput').value = editState.newMatSuffix || 'M';
+            document.getElementById('matDialogSN').value = editState.newSerialNumber || '';
+            document.getElementById('matDialog').classList.remove('hidden');
+
+            // Temporarily override saveMatDialog to generate PDF after
+            window.saveMatDialogForPDF = function() {
+                editState.newMatSuffix = document.getElementById('matDialogInput').value;
+                const originalMat = originalData?.header?.mat_number || currentData.header.mat_number || '';
+                const originalSn = originalData?.header?.sn_number || '0';
+
+                // Check if SN was changed
+                let snWasChanged = false;
+                if (document.getElementById('matDialogAddSN').checked) {
+                    editState.newSerialNumber = document.getElementById('matDialogSN').value;
+                    document.getElementById('snNumber').value = editState.newSerialNumber;
+                    snWasChanged = editState.newSerialNumber &&
+                                   editState.newSerialNumber !== '' &&
+                                   editState.newSerialNumber !== '0' &&
+                                   editState.newSerialNumber !== originalSn;
+                }
+
+                // Check if suffix was added
+                const suffixWasAdded = editState.newMatSuffix && editState.newMatSuffix !== '';
+
+                // Require at least one change for modified PDF
+                if (!suffixWasAdded && !snWasChanged) {
+                    showMsg('Please enter a suffix OR a new Serial Number to generate Modified PDF.', 'error');
+                    return;
+                }
+
+                // Mark as explicitly set (we know at least one change was made)
+                editState.matIdExplicitlySet = true;
+
+                // Update the MAT number display (use original mat as base)
+                const newMat = originalMat + editState.newMatSuffix;
+                document.getElementById('matNumber').value = newMat;
+                currentData.header.mat_number = newMat;
+                currentData.original_filename = newMat;
+
+                // Update date_created to current date (date only, no time)
+                const today = new Date();
+                const month = String(today.getMonth() + 1).padStart(2, '0');
+                const day = String(today.getDate()).padStart(2, '0');
+                const year = today.getFullYear();
+                const dateStr = `${month}/${day}/${year}`;
+                document.getElementById('dateCreated').value = dateStr;
+                currentData.header.date_created = dateStr;
+
+                closeMatDialog();
+                renderEditLayout();
+                // Also refresh Full Page view to show updated headers
+                if (document.getElementById('tab-fullpage').style.display !== 'none') {
+                    renderFullPage();
+                }
+                generateModifiedPDF();
+            };
+
+            // Swap the onclick temporarily
+            document.querySelector('#matDialog .btn-green').setAttribute('onclick', 'saveMatDialogForPDF()');
+        }
+
+        function generateOriginalPDF() {
+            // Use originalData for export
+            const formData = {
+                header: {
+                    sn_number: originalData.header.sn_number || '0',
+                    mat_number: originalData.header.mat_number || '',
+                    date_created: originalData.header.date_created || '',
+                    revision_level: originalData.header.revision_level || '',
+                    software_version: originalData.header.software_version || ''
+                },
+                summary: originalData.summary || [],
+                groups: originalData.groups || [],
+                blades: originalData.blades || [],
+                original_filename: (originalData.header.mat_number || 'output') + '-Ext',
+                images: originalData.images || {},
+                has_group_legend: originalData.has_group_legend || false,
+                group_format: originalData.group_format || 'comma',
+                is_original: true
+            };
+
+            showMsg('Generating Original PDF...', 'success');
             fetch('/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(collectFormData())
+                body: JSON.stringify(formData)
             })
             .then(r => r.json())
             .then(result => {
                 if (result.success) {
-                    showMsg('PDF generated!', 'success');
+                    showMsg('Original PDF generated!', 'success');
                     window.open(result.download_url, '_blank');
                 } else {
                     showMsg('Error: ' + result.error, 'error');
                 }
+            })
+            .catch(err => {
+                showMsg('Error generating PDF: ' + err.message, 'error');
             });
         }
-        
-        function exportJSON() {
-            fetch('/export-json', {
+
+        function generateModifiedPDF() {
+            // Build filename by comparing ACTUAL values to original
+            const originalMat = originalData?.header?.mat_number || 'output';
+            const currentMat = document.getElementById('matNumber').value || '';
+            const sn = document.getElementById('snNumber').value || '';
+            const originalSn = originalData?.header?.sn_number || '0';
+
+            // Check for ACTUAL changes by comparing values
+            // MAT is changed if current mat number is different from original
+            const matChanged = currentMat && currentMat !== originalMat;
+            // SN is changed only if it's different from original AND not empty/zero
+            const snChanged = sn && sn !== '0' && sn !== '' && sn !== originalSn;
+
+            let filename;
+            let dateToUse;
+            let snToUse;
+            let matToUse;
+
+            if (!matChanged && !snChanged) {
+                // No actual changes - use same filename and original headers
+                filename = originalMat + '-Ext';
+                dateToUse = originalData?.header?.date_created || '';
+                snToUse = originalData?.header?.sn_number || '0';
+                matToUse = originalMat;
+            } else {
+                // Actual changes detected - use modified filename and updated headers
+                // Extract suffix: currentMat minus originalMat
+                let suffix = '';
+                if (matChanged && currentMat.startsWith(originalMat)) {
+                    suffix = currentMat.substring(originalMat.length);
+                }
+                filename = originalMat;
+                if (suffix) filename += suffix;
+                if (snChanged) filename += '-SN' + sn;
+
+                // Update date to current date for modified PDF (MM/DD/YYYY format)
+                const today = new Date();
+                const month = String(today.getMonth() + 1).padStart(2, '0');
+                const day = String(today.getDate()).padStart(2, '0');
+                const year = today.getFullYear();
+                dateToUse = `${month}/${day}/${year}`;
+                snToUse = sn;
+                matToUse = currentMat;
+            }
+
+            const formData = {
+                header: {
+                    sn_number: snToUse,
+                    mat_number: matToUse,
+                    date_created: dateToUse,
+                    revision_level: document.getElementById('revisionLevel').value,
+                    software_version: document.getElementById('softwareVersion').value
+                },
+                summary: currentData.summary || [],
+                groups: document.getElementById('groups').value.split(',').map(g => parseInt(g.trim())).filter(g => !isNaN(g)),
+                blades: currentData.blades || [],
+                original_filename: filename,
+                images: currentData.images || {},
+                has_group_legend: currentData.has_group_legend || false,
+                group_format: currentData.group_format || 'comma',
+                is_original: false
+            };
+
+            showMsg('Generating Modified PDF...', 'success');
+            fetch('/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(collectFormData())
+                body: JSON.stringify(formData)
             })
             .then(r => r.json())
             .then(result => {
-                if (result.success) window.open(result.download_url, '_blank');
+                if (result.success) {
+                    showMsg('Modified PDF generated!', 'success');
+                    window.open(result.download_url, '_blank');
+                } else {
+                    showMsg('Error: ' + result.error, 'error');
+                }
+            })
+            .catch(err => {
+                showMsg('Error generating PDF: ' + err.message, 'error');
+            });
+        }
+
+        function generatePPT() {
+            const formData = collectFormData();
+            if (!formData) {
+                showMsg('No data to export. Please upload a PDF first.', 'error');
+                return;
+            }
+
+            // Debug: log what we're sending
+            console.log('Generating PPT with data:', formData);
+            console.log('BOM items:', formData.summary.map(s => ({idx: s.index, type: s.type, mat: s.mat_number, count: s.count})));
+            console.log('First blade R1:', formData.blades[0]?.r1);
+
+            showMsg('Generating PPT...', 'success');
+            fetch('/generate-ppt', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formData)
+            })
+            .then(r => r.json())
+            .then(result => {
+                if (result.success) {
+                    showMsg('PPT generated with your modifications!', 'success');
+                    window.open(result.download_url, '_blank');
+                } else {
+                    showMsg('Error: ' + result.error, 'error');
+                }
+            })
+            .catch(err => {
+                showMsg('Error generating PPT: ' + err.message, 'error');
+            });
+        }
+
+        function exportJSON() {
+            const formData = collectFormData();
+            if (!formData) {
+                showMsg('No data to export. Please upload a PDF first.', 'error');
+                return;
+            }
+
+            fetch('/export-json', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formData)
+            })
+            .then(r => r.json())
+            .then(result => {
+                if (result.success) {
+                    showMsg('JSON exported with your modifications!', 'success');
+                    window.open(result.download_url, '_blank');
+                }
+            })
+            .catch(err => {
+                showMsg('Error exporting JSON: ' + err.message, 'error');
             });
         }
         
